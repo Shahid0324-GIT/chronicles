@@ -56,6 +56,10 @@
   padding: 12px 0;
   border-top: 1px solid var(--frame-line);
 }
+/* A page that cannot be used looks it. */
+.find-list li:has(input:disabled) > :is(input, div) {
+  opacity: 0.55;
+}
 .find-list li > div {
   flex: 1;
   min-width: 0;
