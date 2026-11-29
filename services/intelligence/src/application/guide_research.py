@@ -30,6 +30,8 @@ Report = Callable[[str], None]
 BUDGET = {"en": 40_000, "ja": 12_000, "zh": 10_000, ADDED: 18_000}
 BATCH = 2_200
 PAGES = 4
+# Characters of choices offered in one call, so each fits a small free allowance.
+CHOICE_CHARS = 9_000
 # A character's story is spread over season and episode pages, so more are read.
 CHARACTER_PAGES = 7
 # Words of a name that are too ordinary to find that person by.
@@ -95,21 +97,36 @@ async def main_page(encyclopedia: Encyclopedia, story: str, title: str, link: st
     raise ValueError(f"No Wikipedia page was found for '{story}'; paste its link instead")
 
 
+def batches(texts: list[str], size: int) -> list[list[int]]:
+    """Positions grouped in order, each group holding about ``size`` characters."""
+    groups: list[list[int]] = []
+    held = size
+    for position, text in enumerate(texts):
+        if held + len(text) > size:
+            groups.append([])
+            held = 0
+        groups[-1].append(position)
+        held += len(text)
+    return groups
+
+
 async def choose(question: str, options: list[str], infer: Infer, limit: int) -> list[int]:
-    """Positions of the options a model picked, ignoring numbers that were not offered."""
-    if not options:
-        return []
-    picks = Picks.model_validate(
-        await infer(
-            question
-            + '\nReturn only JSON: {"numbers":[1]}. Use only the numbers listed; return an '
-            "empty list when none fit.\n"
-            + json.dumps({str(n): o for n, o in enumerate(options, 1)}, ensure_ascii=False),
-            Picks,
-            "presentation",
+    """Positions of the options a model picked, ignoring numbers that were not offered.
+
+    A long list is offered in several calls.
+    """
+    chosen: list[int] = []
+    for group in batches(options, CHOICE_CHARS):
+        offered = {str(n): options[i] for n, i in enumerate(group, 1)}
+        picks = Picks.model_validate(
+            await infer(
+                question + '\nReturn only JSON: {"numbers":[1]}. Use only the numbers listed; '
+                "return an empty list when none fit.\n" + json.dumps(offered, ensure_ascii=False),
+                Picks,
+                "presentation",
+            )
         )
-    )
-    chosen = [n - 1 for n in dict.fromkeys(picks.numbers) if 0 < n <= len(options)]
+        chosen += [group[n - 1] for n in dict.fromkeys(picks.numbers) if 0 < n <= len(group)]
     return chosen[:limit]
 
 

@@ -11,11 +11,12 @@ from pydantic import Field
 
 from src.application.guide import CastMember, GuideParagraph, GuideSection, GuideSource, Kind
 from src.application.guide_check import listing, supported
-from src.application.guide_research import CAST, Passage, Report, choose, plain
+from src.application.guide_research import CAST, Passage, Report, batches, choose, plain
 from src.application.knowledge_presentation import Infer
 from src.application.research_contracts import StructuredModel
 
-SORT_BATCH = 40
+# Characters of passage openings sorted in one call.
+SORT_CHARS = 9_000
 # Source characters given to one writing call, small enough for the free allowances.
 WINDOW = 6_000
 MAIN_CAST = 8
@@ -98,8 +99,9 @@ async def sort_sources(
     outline = [part for part in OUTLINES[kind] if part[0] != "moments"]
     keys = {key for key, _heading, _covers in outline}
     placed: dict[str, dict[int, GuideSource]] = {key: {} for key in keys}
-    for start in range(0, len(sources), SORT_BATCH):
-        batch = sources[start : start + SORT_BATCH]
+    openings = [f"{s.heading[:100]} {s.text[:500]}" for s in sources]
+    for positions in batches(openings, SORT_CHARS):
+        batch = [sources[i] for i in positions]
         known = {s.number: s for s in batch}
         reply = Sorting.model_validate(
             await infer(

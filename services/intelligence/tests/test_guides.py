@@ -23,6 +23,7 @@ from src.application.guide_research import (
     Passage,
     added_passages,
     arc_words,
+    choose,
     main_page,
     mentions_name,
     related_pages,
@@ -1064,3 +1065,19 @@ async def test_a_much_shorter_rewrite_does_not_replace_the_page(tmp_path: Path) 
     newest = guides.files.guide(job.key)
     assert newest is not None and newest.title == "Newer"
     assert guides.jobs.get(job.key).notice == ""
+
+
+@pytest.mark.asyncio
+async def test_a_long_list_of_choices_is_offered_in_several_calls() -> None:
+    options = [f"option {n} " + "x" * 3000 for n in range(7)]
+    sizes: list[int] = []
+
+    async def first_of_each(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        sizes.append(len(data_of(prompt)))
+        return schema.model_validate({"numbers": [1, 99]})
+
+    assert await choose("Pick.", options, first_of_each, 10) == [0, 2, 4, 6]
+    assert sizes == [2, 2, 2, 1]
+    assert await choose("Pick.", options, first_of_each, 2) == [0, 2]
+    assert await choose("Pick.", [], first_of_each, 2) == []
+    assert Settings(_env_file=None).groq_structured_output_method == "json_schema"
