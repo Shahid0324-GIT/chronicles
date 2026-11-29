@@ -113,6 +113,60 @@ async def choose(question: str, options: list[str], infer: Infer, limit: int) ->
     return chosen[:limit]
 
 
+# Words that say what sort of arc it is, and do not name it.
+ARC_KINDS = {"arc", "saga", "chapter", "season", "part", "volume", "quest", "story", "the"}
+# A named arc told in fewer passages than this is probably on a page not yet read.
+ENOUGH_MENTIONS = 4
+SOUGHT = 24
+
+
+def arc_words(subject: str) -> list[str]:
+    """The words that name an arc; none for a numbered one such as \"Arc 3\"."""
+    words = re.findall(r"[^\W\d]+", subject.casefold())
+    return [w for w in words if len(w) > 2 and w not in ARC_KINDS]
+
+
+def _mentions(article: Article, words: list[str]) -> int:
+    """Episode and plot passages on a page that name the arc."""
+    return sum(
+        (any("Episode" in part for part in b.path) or _under(b, PLOT + PLOT_MORE))
+        and any(w in f"{' '.join(b.path)} {b.text}".casefold() for w in words)
+        for b in article.blocks
+    )
+
+
+async def _seek_arc(
+    encyclopedia: Encyclopedia,
+    main: Article,
+    found: list[Article],
+    subject: str,
+    say: Report,
+) -> None:
+    """When the chosen pages barely name the arc, read season pages until one does."""
+    words = arc_words(subject)
+    if sum(_mentions(a, words) for a in found) >= ENOUGH_MENTIONS:
+        return
+    say("  looking through the season pages for this arc")
+    read = {a.title for a in found}
+    titles = dict.fromkeys(
+        title
+        for article in [main, *found]
+        for title, _text in article.links
+        if "season" in title.casefold()
+        and plain(short_title(main.title)) in plain(title)
+        and title not in read
+    )
+    for title in list(titles)[:SOUGHT]:
+        try:
+            article = await encyclopedia.read(encyclopedia.address(main.language, title))
+        except SourceRejected:
+            continue
+        if _mentions(article, words) >= ENOUGH_MENTIONS:
+            found.append(article)
+            say(f"  read {LANGUAGES[article.language]} page: {article.title}")
+            return
+
+
 async def related_pages(
     encyclopedia: Encyclopedia,
     main: Article,
@@ -162,6 +216,8 @@ async def related_pages(
     say(f"  read English page: {main.title}")
     for index in chosen:
         await add(encyclopedia.address(main.language, candidates[index][0]))
+    if kind == "arc" and arc_words(subject):
+        await _seek_arc(encyclopedia, main, found, subject, say)
     # A list page may link the language that the main page does not, and the reverse.
     languages: dict[str, str] = {}
     for article in found:
@@ -225,25 +281,31 @@ async def select_character(
 ) -> list[Passage]:
     wanted = [plain(w) for w in subject.split() if len(plain(w)) > 2] or [plain(subject)]
     own = [a for a in pages if any(w in plain(a.title) for w in wanted)]
-    labels: dict[tuple[int, str], str] = {}
+    # Each list of characters is searched on its own, so a long one is never cut off
+    # by the headings of other pages. Episode headings name no character entry.
+    groups: dict[str, dict[tuple[int, str], str]] = {}
     for number, article in enumerate(pages):
+        listing = any(word in article.title.casefold() for word in CAST)
+        group = groups.setdefault(article.url if listing else "", {})
         for block in article.blocks:
-            if block.path:
+            if block.path and not any("Episode" in part for part in block.path):
                 above = block.path[-2] if len(block.path) > 1 else ""
-                labels.setdefault(
+                group.setdefault(
                     (number, block.path[-1]),
-                    f"{block.path[-1][:80]} | under {above[:30]} | {article.language}",
+                    f"{block.path[-1][:70]} | under {above[:30]} | {article.language}",
                 )
-    keys = list(labels)[:LABELS]
-    chosen = await choose(
-        f"These are headings and entry names from Wikipedia pages about '{story}'. Pick "
-        f"every one that is the entry of the character '{subject}', in any language. Do not "
-        "pick other characters, even relatives or namesakes.",
-        [labels[k] for k in keys],
-        infer,
-        12,
-    )
-    names = {keys[i] for i in chosen}
+    names: set[tuple[int, str]] = set()
+    for group in groups.values():
+        keys = list(group)[:LABELS]
+        chosen = await choose(
+            f"These are headings and entry names from Wikipedia pages about '{story}'. Pick "
+            f"every one that is the entry of the character '{subject}', in any language. Do "
+            "not pick other characters, even relatives or namesakes.",
+            [group[k] for k in keys],
+            infer,
+            12,
+        )
+        names |= {keys[i] for i in chosen}
     entries = [
         Passage(article, block)
         for number, article in enumerate(pages)
@@ -298,7 +360,13 @@ async def select_arc(
     groups: dict[tuple[str, tuple[str, ...]], list[Passage]] = {}
     for passage in told:
         groups.setdefault((passage.article.url, passage.block.path), []).append(passage)
-    keys = list(groups)[:250]
+    keys = list(groups)
+    words = arc_words(subject)
+    if len(keys) > 250 and words:
+        # Too many to offer: pages that name the arc come first.
+        named = {a.url for a in pages if _mentions(a, words)}
+        keys.sort(key=lambda k: k[0] not in named)
+    keys = keys[:250]
     options = [
         f"{groups[k][0].article.title[:50]} | {' / '.join(k[1])[:90]} | "
         f"{groups[k][0].block.text[:160]}"

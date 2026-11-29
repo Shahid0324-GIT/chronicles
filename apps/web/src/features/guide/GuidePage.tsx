@@ -153,6 +153,11 @@ export default function GuidePage({ id }: { id: string }) {
           </ul>
         </section>
       )}
+      {job?.notice && job.state === "ready" && (
+        <p className="new-error" role="status">
+          {job.notice}
+        </p>
+      )}
       {job && guide && shown && (
         <>
           <GuideBody guide={guide} pictures={job.pictures} />

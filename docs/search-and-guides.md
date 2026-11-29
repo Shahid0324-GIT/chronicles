@@ -41,7 +41,8 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 Events are told from the one language that tells them most fully, so a story is not told
 once per language; a summary adds later events from another language when that one stops
 sooner. Summaries leave side stories out. A finished page can be written again to pick up
-newer text or app fixes; unchanged steps are reused.
+newer text or app fixes; unchanged steps are reused. A rewrite much shorter than the page
+it would replace is discarded, and the page says so.
 
 Every paragraph lists its sources. Opening one shows the English text, the original when
 it was translated, and the page link.

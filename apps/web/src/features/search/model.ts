@@ -39,6 +39,8 @@ export interface GuideJob {
   state: "building" | "ready" | "failed" | "interrupted";
   messages: string[];
   error: string;
+  /** Something to know about a finished page. */
+  notice: string;
   /** The story's look, shared by every page about it. */
   theme: Design;
   pictures: Pictures;

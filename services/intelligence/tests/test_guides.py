@@ -22,8 +22,10 @@ from src.application.guide_jobs import GuideRequest, guide_key, story_key
 from src.application.guide_research import (
     Passage,
     added_passages,
+    arc_words,
     main_page,
     mentions_name,
+    related_pages,
     select_character,
     translate,
 )
@@ -980,3 +982,85 @@ def test_a_quote_about_swapped_people_proves_nothing() -> None:
         assert proven(claim, quote, sources) is None, claim
     # A sentence that opens with a pronoun names nobody to compare.
     assert proven("She cannot trust a stranger, as questions show.", quote, sources) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_named_arc_is_sought_through_the_season_pages() -> None:
+    told = [Block(("Episodes", f"Episode {n}"), "Wren sails to Mistfall.") for n in range(5)]
+    wrong = article("Lantern Marsh season 1", blocks=[Block(("Episodes", "Episode 1"), "Fog.")])
+    right = article("Lantern Marsh season 3", blocks=told)
+    main = article(
+        "Lantern Marsh",
+        links=[
+            ("Lantern Marsh season 1", "1"),
+            ("Lantern Marsh season 2", "2"),
+            ("Lantern Marsh season 3", "3"),
+            ("Another story season 1", "x"),
+        ],
+    )
+
+    class Pages(Shelf):
+        def __init__(self) -> None:
+            self.pages = {a.url: a for a in (wrong, right)}
+
+    async def first_only(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        return schema.model_validate({"numbers": [1]})
+
+    found = await related_pages(
+        Pages(), main, "arc", "Lantern Marsh", "Mistfall arc", first_only, lambda _m: None
+    )
+    assert [a.title for a in found] == [main.title, wrong.title, right.title]
+    assert arc_words("Arc 3") == []
+    assert arc_words("The Mistfall Saga") == ["mistfall"]
+
+
+@pytest.mark.asyncio
+async def test_each_character_list_is_searched_on_its_own() -> None:
+    episodes = article(
+        "Lantern Marsh season 1",
+        blocks=[Block(("Episodes", f"Episode {n}"), "Fog.") for n in range(900)],
+    )
+    other = article(
+        "灯泽角色列表", "zh", blocks=[Block(("人物", "Wren Alder"), "掌灯的摆渡人。" * 3)]
+    )
+    offered: list[int] = []
+
+    async def pick_wren(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        options = data_of(prompt)
+        offered.append(len(options))
+        return schema.model_validate(
+            {"numbers": [int(n) for n, text in options.items() if "Wren" in text]}
+        )
+
+    found = await select_character(
+        [episodes, CAST_PAGE, other], "Lantern Marsh", "Wren Alder", pick_wren, lambda _m: None
+    )
+    assert {p.article.language for p in found} == {"en", "zh"}
+    assert all(count < 10 for count in offered)
+
+
+@pytest.mark.asyncio
+async def test_a_much_shorter_rewrite_does_not_replace_the_page(tmp_path: Path) -> None:
+    full = await build("summary")
+    long = full.model_copy(deep=True)
+    long.sections[0].paragraphs[0].text = "Wren keeps the lamp. " * 40
+    short = full.model_copy(deep=True)
+    pages = [long, short, long.model_copy(update={"title": "Newer"})]
+
+    class Writer(Maker):
+        async def make(self, request: GuideRequest, report: Any) -> Guide:
+            return pages.pop(0)
+
+    guides = Guides(tmp_path, Writer())
+    job = guides.jobs.start(GuideRequest(kind="summary", story="Lantern Marsh", approved=True))
+    await guides.jobs.tasks[job.key]
+    guides.jobs.resume(job.key)
+    await guides.jobs.tasks[job.key]
+    kept = guides.files.guide(job.key)
+    assert kept == long
+    assert "earlier page was kept" in guides.jobs.get(job.key).notice
+    guides.jobs.resume(job.key)
+    await guides.jobs.tasks[job.key]
+    newest = guides.files.guide(job.key)
+    assert newest is not None and newest.title == "Newer"
+    assert guides.jobs.get(job.key).notice == ""

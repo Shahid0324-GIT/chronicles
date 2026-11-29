@@ -44,6 +44,8 @@ class GuideJob(StructuredModel):
     state: Literal["building", "ready", "failed", "interrupted"]
     messages: list[str] = Field(default_factory=list)
     error: str = ""
+    # Something the reader should know about a finished page.
+    notice: str = ""
     updated: str = ""
 
 
@@ -75,6 +77,15 @@ class GuideMaker(Protocol):
     async def look(
         self, guide: Guide, art: StoryArt | None, report: Callable[[str], None]
     ) -> ArtDirection | None: ...
+
+
+# A rewrite with less than this share of the earlier page's words is not kept.
+KEPT_SHARE = 0.6
+
+
+def _length(guide: Guide) -> int:
+    text = [p.text for s in guide.sections for p in s.paragraphs]
+    return sum(len(t.split()) for t in [*text, *(m.text for m in guide.cast)])
 
 
 def story_key(story: str) -> str:
@@ -134,7 +145,8 @@ class GuideJobs:
         job = self.get(key)
         if job.state == "building":
             raise JobError("That page is already being written")
-        return self._launch(job.model_copy(update={"state": "building", "error": ""}))
+        fresh = {"state": "building", "error": "", "notice": ""}
+        return self._launch(job.model_copy(update=fresh))
 
     async def _picture(self, story: str, report: Callable[[str], None]) -> None:
         """Find a story's pictures once; every page about it then uses them."""
@@ -184,7 +196,16 @@ class GuideJobs:
                 report("Waiting for another page to finish")
             async with self.gate:
                 guide = await self.maker.make(job.request, report)
-                self.store.keep(job.key, guide)
+                earlier = self.store.guide(job.key)
+                if earlier and _length(guide) < _length(earlier) * KEPT_SHARE:
+                    notice = (
+                        f"The new version came out much shorter ({_length(guide)} words "
+                        f"against {_length(earlier)}), so your earlier page was kept."
+                    )
+                    job = job.model_copy(update={"notice": notice})
+                    guide = earlier
+                else:
+                    self.store.keep(job.key, guide)
                 await self._picture(job.request.story, report)
                 await self._dress(job.request.story, guide, report)
                 job = self._save(job.model_copy(update={"state": "ready"}))

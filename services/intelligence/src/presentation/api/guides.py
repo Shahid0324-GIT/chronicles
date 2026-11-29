@@ -48,6 +48,7 @@ def _job(job: GuideJob, service: Guides) -> dict[str, Any]:
         "state": job.state,
         "messages": job.messages,
         "error": job.error,
+        "notice": job.notice,
     }
 
 
