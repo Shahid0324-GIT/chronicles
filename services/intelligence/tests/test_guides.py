@@ -9,6 +9,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
 
+from src.application.art_director import (
+    ArtDirection,
+    colours,
+    direct,
+    fallback_direction,
+)
 from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
@@ -31,7 +37,6 @@ from src.application.illustration import (
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
-from src.application.story_theme import StoryTheme
 from src.infrastructure.anilist import AniList
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.guide_service import Guides
@@ -318,6 +323,19 @@ def test_a_name_in_its_own_list_owns_the_paragraphs_after_it() -> None:
     assert read["The marsh."] == ("Places",)
 
 
+def test_a_description_after_a_credit_line_keeps_its_name() -> None:
+    told = "A net mender who knows every channel of the marsh by heart. " * 5
+    body = HTML.replace(
+        '<div class="mw-heading"><h2>References</h2></div>',
+        '<div class="mw-heading"><h2>Rivals</h2></div><dl><dt>Mara Fen</dt>'
+        f"<dd>Voiced by another.</dd></dl><p>{told}</p><p>She leaves.</p>"
+        '<div class="mw-heading"><h2>Places</h2></div><p>{told}</p>',
+    )
+    blocks = parse_article(body, "https://en.wikipedia.org/wiki/Lantern_Marsh", "en").blocks
+    under = [b.path for b in blocks if b.text.startswith(("A net", "She leaves"))]
+    assert under[:2] == [("Rivals", "Mara Fen")] * 2
+
+
 def test_the_story_is_told_from_one_language() -> None:
     def source(number: int, language: str, text: str) -> GuideSource:
         return GuideSource(
@@ -376,9 +394,16 @@ class Maker:
     async def illustrate(self, story: str, report: Any) -> StoryArt:
         return StoryArt(figures=[figure("Wren Alder")])
 
-    async def look(self, guide: Guide, report: Any) -> StoryTheme:
+    async def look(self, guide: Guide, art: Any, report: Any) -> ArtDirection:
         self.looks += 1
-        return StoryTheme(ground="#101030", accent="#ffc857", second="#6cb8ff", style="gothic")
+        assert art is not None
+        return ArtDirection(
+            ground="#101030",
+            accent="#ffc857",
+            second="#6cb8ff",
+            style="gothic",
+            hero="split",
+        )
 
     async def make(self, request: GuideRequest, report: Any) -> Guide:
         self.calls += 1
@@ -413,6 +438,7 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         done = (await client.get(f"/api/guides/{job['key']}")).json()
         assert done["job"]["state"] == "ready"
         assert done["job"]["theme"]["style"] == "gothic"
+        assert done["job"]["theme"]["hero"] == "split"
         assert list(done["job"]["pictures"]["cast"]) == ["Wren Alder"]
         assert stopped["job"]["theme"]["style"] != "gothic"
         assert done["guide"]["title"] == "Lantern Marsh: summary and cast"
@@ -543,3 +569,28 @@ def test_the_article_picture_skips_icons() -> None:
         "https://upload.wikimedia.org/c.png",
         "https://en.wikipedia.org/wiki/File:Cover.png",
     )
+
+
+def test_stories_without_a_design_still_differ_and_stay_readable() -> None:
+    designs = [colours(fallback_direction(f"story-{n}")) for n in range(12)]
+    assert len({(d["hero"], d["shape"], d["ambience"]) for d in designs}) > 4
+    assert colours(fallback_direction("story-1")) == designs[1]
+    assert {"ground", "accent", "thread"} <= set(designs[0])
+
+
+@pytest.mark.asyncio
+async def test_the_art_director_reads_genres_and_gives_up_quietly() -> None:
+    async def chosen(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        assert data_of(prompt)["genres"] == ["Fantasy"]
+        return schema.model_validate(
+            {"ground": "#101030", "accent": "#ffc857", "second": "#6cb8ff", "hero": "poster"}
+        )
+
+    design = await direct("Lantern Marsh", "A lamp.", ["Fantasy"], "", chosen)
+    assert design is not None
+    assert (design.hero, design.shape) == ("poster", "soft")
+
+    async def failing(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        raise InferenceFailure("all_providers_unavailable")
+
+    assert await direct("Lantern Marsh", "", [], "", failing) is None

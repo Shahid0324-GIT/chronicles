@@ -43,6 +43,8 @@ ENDMATTER = (
     "註釋",
 )
 LISTS = ("dl", "ul", "ol", "table")
+# Text shorter than this under a name is a credit line, not a description.
+CREDITS = 200
 
 
 def _clean(value: str) -> str:
@@ -59,6 +61,16 @@ def _own_text(element: Tag) -> str:
         if node is element:
             parts.append(str(piece))
     return _clean("".join(parts))
+
+
+def _described(term: Tag) -> int:
+    """How much text a list gives a name before the next name."""
+    size = 0
+    for sibling in term.find_next_siblings():
+        if sibling.name == "dt":
+            break
+        size += len(_clean(sibling.get_text()))
+    return size
 
 
 def _is_name_line(paragraph: Tag) -> bool:
@@ -94,6 +106,8 @@ def parse_blocks(body: Tag) -> list[Block]:
     terms: dict[int, str] = {}
     # A name in a list of its own, whose entry follows as ordinary paragraphs.
     standalone = ""
+    # A name whose own list holds only a line of credits; its description follows.
+    waiting = ""
     blocks: list[Block] = []
 
     def add(path: list[str], text: str) -> None:
@@ -107,7 +121,7 @@ def parse_blocks(body: Tag) -> list[Block]:
             level = int(element.name[1])
             headings = {k: v for k, v in headings.items() if k < level}
             headings[level] = _clean(element.get_text())
-            standalone = ""
+            standalone = waiting = ""
         elif element.name == "tr":
             if EPISODE_ROW in (element.get("class") or []):
                 if episode := _episode(element):
@@ -119,6 +133,7 @@ def parse_blocks(body: Tag) -> list[Block]:
                 term = _own_text(element)
                 terms[id(element.parent)] = term
                 standalone = "" if element.find_next_sibling("dd") else term
+                waiting = term if 0 < _described(element) < CREDITS else ""
         elif element.name == "p" and element.find_parent(["li", "dd"]):
             continue
         elif element.name == "p" and _is_name_line(element):
@@ -126,6 +141,9 @@ def parse_blocks(body: Tag) -> list[Block]:
         else:
             lists = [id(parent) for parent in element.find_parents("dl")]
             named = [terms[key] for key in reversed(lists) if terms.get(key)]
+            long = element.name == "p" and len(_own_text(element)) >= CREDITS
+            if waiting and long and not lists:
+                standalone = waiting
             if not named and standalone:
                 named = [standalone]
             add([*above, *named], _own_text(element))

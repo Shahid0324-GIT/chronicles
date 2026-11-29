@@ -3,6 +3,12 @@
 from collections.abc import Callable
 from pathlib import Path
 
+from src.application.art_director import (
+    ArtDirection,
+    colours,
+    direct,
+    fallback_direction,
+)
 from src.application.guide import Guide
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import (
@@ -15,7 +21,6 @@ from src.application.guide_jobs import (
 from src.application.guide_research import short_title
 from src.application.illustration import Look, StoryArt, illustrate, look
 from src.application.search_intent import Intent, understand
-from src.application.story_theme import StoryTheme, choose_theme, fallback_theme, palette
 from src.infrastructure.anilist import AniList
 from src.infrastructure.story_pipeline import model_calls
 from src.infrastructure.wikipedia import Wikipedia
@@ -75,13 +80,13 @@ class GuideFiles:
     def keep(self, key: str, guide: Guide) -> None:
         self._write(self._path(key, "guide"), guide.model_dump_json(indent=2))
 
-    def theme(self, story: str) -> StoryTheme | None:
+    def theme(self, story: str) -> ArtDirection | None:
         path = self._path(story_key(story), "theme")
         if not path.is_file():
             return None
-        return StoryTheme.model_validate_json(path.read_text(encoding="utf-8"))
+        return ArtDirection.model_validate_json(path.read_text(encoding="utf-8"))
 
-    def keep_theme(self, story: str, theme: StoryTheme) -> None:
+    def keep_theme(self, story: str, theme: ArtDirection) -> None:
         self._write(self._path(story_key(story), "theme"), theme.model_dump_json(indent=2))
 
     def art(self, story: str) -> StoryArt | None:
@@ -105,7 +110,7 @@ class GuideFiles:
 
     def colours(self, story: str) -> dict[str, str]:
         """The story's chosen look, or a steady one of its own until it has one."""
-        return palette(self.theme(story) or fallback_theme(story_key(story)))
+        return colours(self.theme(story) or fallback_direction(story_key(story)))
 
 
 class WikipediaGuideMaker:
@@ -130,11 +135,20 @@ class WikipediaGuideMaker:
         infer = model_calls(self.cache, True, report, GUIDE_RULES, attempts=3)
         return await illustrate(short_title(story), AniList(), infer, report)
 
-    async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None:
+    async def look(
+        self, guide: Guide, art: StoryArt | None, report: Callable[[str], None]
+    ) -> ArtDirection | None:
+        report("Designing the story's pages")
         opening = next((s.paragraphs[0].text for s in guide.sections if s.paragraphs), "")
-        # A few attempts only: the default look is a fine stand-in.
+        # A few attempts only: a default design is a fine stand-in.
         infer = model_calls(self.cache, True, report, GUIDE_RULES, attempts=3)
-        return await choose_theme(guide.story, "story", opening, [], infer, [])
+        return await direct(
+            short_title(guide.story),
+            opening,
+            art.genres if art else [],
+            art.colour if art else "",
+            infer,
+        )
 
 
 class Guides:

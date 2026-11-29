@@ -151,6 +151,17 @@ async def related_pages(
         for code, url in article.languages.items():
             if code != "en" and short_title(article.title) == short_title(main.title):
                 languages.setdefault(code, url)
+    # The English list of characters links its own counterparts, whatever they are called.
+    lists_elsewhere = [
+        url
+        for article in found
+        if article.language == "en" and any(w in article.title.casefold() for w in CAST)
+        for code, url in article.languages.items()
+        if code != "en"
+    ]
+    if kind != "arc":
+        for url in lists_elsewhere:
+            await add(url)
     for url in languages.values():
         other = await add(url)
         if other is None or kind == "arc":
@@ -161,7 +172,11 @@ async def related_pages(
             for title, _text in other.links
             if plain(title).startswith(base) and any(word in title.casefold() for word in CAST)
         ]
-        if lists:
+        listed = any(
+            a.language == other.language and any(w in a.title.casefold() for w in CAST)
+            for a in found
+        )
+        if lists and not listed:
             await add(encyclopedia.address(other.language, lists[0]))
     return found
 

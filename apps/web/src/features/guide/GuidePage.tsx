@@ -14,6 +14,7 @@ import { Art, Plate } from "./Art";
 import GuideBody from "./GuideBody";
 import {
   KICKERS,
+  designOf,
   mainPicture,
   pageTitle,
   readingMinutes,
@@ -67,8 +68,7 @@ export default function GuidePage({ id }: { id: string }) {
     <div
       className="chronicle-shell new-story guide-page"
       style={job ? storyThemeStyle(job.theme) : themeStyle(themeForUniverse())}
-      data-motif={job?.theme.motif}
-      data-style={job?.theme.style}
+      {...designOf(job)}
     >
       <div className="chronicle-atmosphere" aria-hidden="true" />
       {banner && (

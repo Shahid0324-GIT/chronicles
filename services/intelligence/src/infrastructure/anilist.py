@@ -17,7 +17,8 @@ ENDPOINT = "https://graphql.anilist.co"
 SITE = "https://anilist.co/"
 CHARACTER_PAGES = 2
 WORKS = """query($search:String){ Page(perPage:6){ media(search:$search, sort:SEARCH_MATCH){
-  id type format startDate{year} title{romaji english native} siteUrl bannerImage
+  id type format genres startDate{year} title{romaji english native} siteUrl
+  bannerImage
   coverImage{extraLarge large color} } } }"""
 FIGURES = """query($id:Int,$page:Int){ Media(id:$id){
   characters(sort:[ROLE,RELEVANCE], perPage:25, page:$page){ pageInfo{hasNextPage}
@@ -75,6 +76,7 @@ class AniList:
                     cover=_picture(cover.get("extraLarge") or cover.get("large"), page),
                     banner=_picture(media.get("bannerImage"), page),
                     colour=colour if len(colour) == 7 else "",
+                    genres=[str(g) for g in media.get("genres") or []],
                 )
             )
         return found

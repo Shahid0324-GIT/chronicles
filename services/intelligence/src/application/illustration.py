@@ -38,6 +38,7 @@ class StoryArt(StructuredModel):
     cover: Picture | None = None
     banner: Picture | None = None
     colour: str = Field(default="", pattern=r"^(#[0-9a-fA-F]{6})?$")
+    genres: list[str] = Field(default_factory=list, max_length=20)
     figures: list[Figure] = Field(default_factory=list, max_length=200)
 
 
@@ -66,6 +67,7 @@ class Work(StructuredModel):
     cover: Picture | None = None
     banner: Picture | None = None
     colour: str = ""
+    genres: list[str] = Field(default_factory=list)
 
 
 class Gallery(Protocol):
@@ -133,7 +135,13 @@ async def illustrate(story: str, gallery: Gallery, infer: Infer, say: Report) ->
     say(f"  found a cover and {len(figures)} portraits")
     # A sequel or spin-off often carries the wide banner the first work lacks.
     banner = work.banner or next((w.banner for w in works if w.banner), None)
-    return StoryArt(cover=work.cover, banner=banner, colour=work.colour, figures=figures)
+    return StoryArt(
+        cover=work.cover,
+        banner=banner,
+        colour=work.colour,
+        genres=work.genres[:20],
+        figures=figures,
+    )
 
 
 def portrait(art: StoryArt, name: str) -> Picture | None:

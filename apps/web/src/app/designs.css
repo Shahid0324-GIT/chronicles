@@ -1,0 +1,241 @@
+/* The art director's choices. Each story combines one opening, shape, background and
+   way of numbering events, on top of its own colours and heading type. */
+
+/* Openings. "banner" is the layout in guide.css. */
+.guide-page[data-hero="split"] .guide-hero {
+  flex-direction: row-reverse;
+  gap: clamp(32px, 6vw, 96px);
+}
+.guide-page[data-hero="split"] .guide-plate {
+  flex-basis: 340px;
+}
+.chronicle-shell.new-story[data-hero="split"] > .guide-banner {
+  height: 320px;
+  opacity: 0.28;
+}
+.guide-page[data-hero="poster"] .guide-hero {
+  position: relative;
+  flex-direction: column-reverse;
+  padding-top: 76px;
+  text-align: center;
+}
+/* The picture sits above the words here, so the way back stays at the very top. */
+.guide-page[data-hero="poster"] .guide-hero > div > a {
+  position: absolute;
+  top: var(--space-3);
+  left: 0;
+}
+.guide-page[data-hero="poster"] .guide-hero > div {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.new-story[data-hero="poster"] .guide-hero h1 {
+  font-size: clamp(54px, 11vw, 160px);
+}
+.guide-page[data-hero="poster"] .guide-gate {
+  align-items: center;
+  padding: var(--space-3) 0 0;
+  border-top: 3px solid var(--chronicle-branch);
+  border-left: 0;
+}
+.guide-page[data-hero="poster"] .guide-plate {
+  flex: none;
+  width: min(260px, 70%);
+}
+.chronicle-shell.new-story[data-hero="poster"] > .guide-banner {
+  height: 620px;
+  opacity: 0.5;
+}
+
+/* Shapes. "soft" is the rounded look in guide.css. */
+.new-story[data-shape="sharp"]
+  :is(
+    button,
+    input,
+    select,
+    .new-card,
+    .guide-plate img,
+    .guide-cast li,
+    .guide-face,
+    .guide-contents a,
+    .search-saved a,
+    .guide-paragraph aside
+  ),
+.new-story .search-saved a[data-shape="sharp"] {
+  border-radius: 0;
+}
+.new-story[data-shape="sharp"] :is(.guide-plate img, .guide-cast li) {
+  border: 2px solid var(--gold);
+  box-shadow: 8px 8px 0 var(--chronicle-branch);
+}
+.new-story[data-shape="sharp"] .guide-body h2::after {
+  width: 130px;
+  height: 8px;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
+}
+.new-story[data-shape="ornate"]
+  :is(.new-card, .guide-plate img, .guide-cast li),
+.new-story .search-saved a[data-shape="ornate"] {
+  border: 5px double var(--gold, var(--chronicle-accent));
+  border-radius: 6px;
+}
+.new-story[data-shape="ornate"]
+  :is(.guide-face, .guide-cast.main a.guide-face) {
+  border-radius: 999px 999px 8px 8px;
+}
+.new-story[data-shape="ornate"] .guide-body h2 {
+  text-align: center;
+}
+.new-story[data-shape="ornate"] .guide-body h2::after {
+  content: "—  ◆  —";
+  width: auto;
+  height: auto;
+  margin-top: 6px;
+  background: none;
+  font: 16px var(--label);
+  color: var(--gold);
+}
+.new-story[data-shape="ornate"] .guide-contents a {
+  border-left-style: double;
+  border-left-width: 4px;
+}
+
+/* Backgrounds. "aurora" is the glow in guide.css. */
+.search-home > .chronicle-atmosphere {
+  position: fixed;
+}
+.new-story[data-ambience="stars"] > .chronicle-atmosphere {
+  background:
+    radial-gradient(
+        1.6px 1.6px at 18% 24%,
+        var(--chronicle-ink) 45%,
+        transparent 55%
+      )
+      0 0 / 310px 270px,
+    radial-gradient(
+        1px 1px at 63% 71%,
+        var(--chronicle-ink) 45%,
+        transparent 55%
+      )
+      0 0 / 190px 230px,
+    radial-gradient(
+        2.2px 2.2px at 82% 12%,
+        var(--chronicle-accent) 45%,
+        transparent 55%
+      )
+      0 0 / 430px 390px,
+    radial-gradient(
+      60% 50% at 80% 0%,
+      color-mix(in srgb, var(--chronicle-accent) 20%, transparent),
+      transparent
+    );
+}
+.new-story[data-ambience="grid"] > .chronicle-atmosphere {
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--chronicle-accent) 11%, transparent) 1px,
+        transparent 1px
+      )
+      0 0 / 100% 52px,
+    linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--chronicle-accent) 11%, transparent) 1px,
+        transparent 1px
+      )
+      0 0 / 52px 100%,
+    radial-gradient(
+      65% 55% at 90% 0%,
+      color-mix(in srgb, var(--chronicle-branch) 24%, transparent),
+      transparent
+    );
+}
+.new-story[data-ambience="paper"] > .chronicle-atmosphere {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--chronicle-ink) 5%, transparent) 0 1px,
+      transparent 1px 7px
+    ),
+    repeating-linear-gradient(
+      93deg,
+      color-mix(in srgb, var(--chronicle-ink) 3%, transparent) 0 2px,
+      transparent 2px 11px
+    ),
+    radial-gradient(
+      120% 90% at 50% 40%,
+      transparent 40%,
+      color-mix(in srgb, var(--chronicle-accent) 24%, transparent)
+    );
+}
+.new-story[data-ambience="rays"] > .chronicle-atmosphere {
+  background:
+    radial-gradient(
+      70% 70% at 82% -5%,
+      transparent,
+      var(--chronicle-ground) 100%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 82% -5%,
+      color-mix(in srgb, var(--chronicle-accent) 20%, transparent) 0deg 7deg,
+      transparent 7deg 16deg
+    );
+}
+
+/* Numbering of events. "knots" is the numbered circle in guide.css. */
+.new-story[data-thread="diamonds"] .guide-thread .guide-paragraph::before {
+  border: 0;
+  border-radius: 0;
+  background: var(--gold);
+  color: var(--chronicle-accent-ink);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.new-story[data-thread="numerals"] .guide-thread .guide-paragraph {
+  padding-left: 76px;
+}
+.new-story[data-thread="numerals"] .guide-thread .guide-paragraph::before {
+  top: -8px;
+  width: 58px;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 700 46px / 1 var(--display);
+}
+.new-story[data-thread="numerals"]
+  .guide-thread
+  .guide-paragraph:not(:last-child)::after {
+  top: 48px;
+  left: 28px;
+}
+
+@media (max-width: 860px) {
+  .guide-page[data-hero] .guide-hero {
+    position: relative;
+    flex-direction: column-reverse;
+    padding-top: 76px;
+  }
+  .guide-page[data-hero] .guide-hero > div > a {
+    position: absolute;
+    top: var(--space-3);
+    left: 0;
+  }
+  .guide-page[data-hero] .guide-hero > div {
+    flex: none;
+    width: 100%;
+  }
+  .guide-page[data-hero] .guide-plate {
+    flex: none;
+    width: min(240px, 70%);
+  }
+  .new-story[data-thread="numerals"] .guide-thread .guide-paragraph {
+    padding-left: 56px;
+  }
+  .new-story[data-thread="numerals"] .guide-thread .guide-paragraph::before {
+    width: 44px;
+    font-size: 32px;
+  }
+}

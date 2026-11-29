@@ -20,6 +20,13 @@ export interface Pictures {
   subject: Picture | null;
   cast: Record<string, Picture>;
 }
+/** A story's colours and type, plus the art director's layout choices. */
+export type Design = StoryTheme & {
+  hero: "banner" | "split" | "poster";
+  shape: "soft" | "sharp" | "ornate";
+  ambience: "aurora" | "stars" | "grid" | "paper" | "rays";
+  thread: "knots" | "diamonds" | "numerals";
+};
 export interface GuideJob {
   key: string;
   kind: Kind;
@@ -29,7 +36,7 @@ export interface GuideJob {
   messages: string[];
   error: string;
   /** The story's look, shared by every page about it. */
-  theme: StoryTheme;
+  theme: Design;
   pictures: Pictures;
 }
 export interface GuideSource {

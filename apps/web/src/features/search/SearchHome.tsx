@@ -7,6 +7,7 @@ import { themeForUniverse, themeStyle } from "@/features/chronicle/design";
 import { Art } from "@/features/guide/Art";
 import {
   KICKERS,
+  designOf,
   mainPicture,
   pageTitle,
   shortStory,
@@ -102,6 +103,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
   return (
     <div
       className="chronicle-shell new-story search-home"
+      {...designOf(world)}
       style={
         world ? storyThemeStyle(world.theme) : themeStyle(themeForUniverse())
       }
@@ -256,6 +258,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                 <Link
                   href={`/guide/${job.key}`}
                   style={storyThemeStyle(job.theme)}
+                  data-shape={job.theme.shape}
                 >
                   {mainPicture(job) ? (
                     <Art picture={mainPicture(job)!} className="saved-art" />

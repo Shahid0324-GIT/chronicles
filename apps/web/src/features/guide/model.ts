@@ -45,6 +45,15 @@ export function storyNamed(words: string, jobs: GuideJob[]) {
   });
 }
 
+/** The attributes designs.css draws a story's layout from. */
+export const designOf = (job?: GuideJob) => ({
+  "data-motif": job?.theme.motif,
+  "data-hero": job?.theme.hero,
+  "data-shape": job?.theme.shape,
+  "data-ambience": job?.theme.ambience,
+  "data-thread": job?.theme.thread,
+});
+
 /** The letters that stand for someone who has no picture. */
 export const initials = (name: string) =>
   name

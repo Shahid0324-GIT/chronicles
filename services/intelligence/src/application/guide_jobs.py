@@ -10,12 +10,12 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
+from src.application.art_director import ArtDirection
 from src.application.guide import Guide, Kind
 from src.application.guide_research import short_title
 from src.application.illustration import StoryArt
 from src.application.research_contracts import StructuredModel
 from src.application.story_jobs import KEPT_MESSAGES, JobError, slug_of
-from src.application.story_theme import StoryTheme
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +54,9 @@ class GuideStore(Protocol):
 
     def keep(self, key: str, guide: Guide) -> None: ...
 
-    def theme(self, story: str) -> StoryTheme | None: ...
+    def theme(self, story: str) -> ArtDirection | None: ...
 
-    def keep_theme(self, story: str, theme: StoryTheme) -> None: ...
+    def keep_theme(self, story: str, theme: ArtDirection) -> None: ...
 
     def art(self, story: str) -> StoryArt | None: ...
 
@@ -68,7 +68,9 @@ class GuideMaker(Protocol):
 
     async def illustrate(self, story: str, report: Callable[[str], None]) -> StoryArt | None: ...
 
-    async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None: ...
+    async def look(
+        self, guide: Guide, art: StoryArt | None, report: Callable[[str], None]
+    ) -> ArtDirection | None: ...
 
 
 def story_key(story: str) -> str:
@@ -146,7 +148,7 @@ class GuideJobs:
         if self.store.theme(story) is not None:
             return
         try:
-            theme = await self.maker.look(guide, report)
+            theme = await self.maker.look(guide, self.store.art(story), report)
         except Exception as error:
             # A finished page is worth more than its colours.
             logger.warning("No look was chosen for %s", story, exc_info=error)
