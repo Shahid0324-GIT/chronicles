@@ -1,0 +1,342 @@
+/* Story pages, drawn in the story's own colours, type and artwork. */
+.chronicle-shell.new-story.guide-page {
+  --edge: clamp(20px, 5vw, 80px);
+  padding: 0 var(--edge) var(--space-5);
+  scroll-behavior: smooth;
+}
+.guide-page .chronicle-atmosphere {
+  position: fixed;
+  background:
+    radial-gradient(
+      55% 55% at 88% 0%,
+      color-mix(in srgb, var(--chronicle-accent) 22%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      50% 60% at 0% 55%,
+      color-mix(in srgb, var(--chronicle-branch) 17%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      70% 40% at 60% 105%,
+      color-mix(in srgb, var(--chronicle-accent) 11%, transparent),
+      transparent
+    );
+}
+.guide-page > * {
+  max-width: 1180px;
+  margin-inline: auto;
+}
+.guide-page > .chronicle-atmosphere {
+  max-width: none;
+}
+
+.guide-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 40px;
+  padding-block: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--frame-line);
+}
+.guide-hero > div {
+  flex: 999 1 480px;
+  min-width: 0;
+}
+.guide-hero .story-motif {
+  max-width: 320px;
+  animation: guide-drift 14s ease-in-out infinite alternate;
+}
+@keyframes guide-drift {
+  from {
+    transform: translateY(-6px) rotate(-2deg);
+  }
+  to {
+    transform: translateY(8px) rotate(2deg);
+  }
+}
+.new-story .guide-hero .guide-kicker {
+  margin-top: var(--space-4);
+  font: 600 13px var(--label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.new-story .guide-hero h1 {
+  margin: 10px 0 16px;
+  font: 700 clamp(46px, 7.5vw, 108px) / 1 var(--display);
+  overflow-wrap: anywhere;
+  /* The title carries the story's two colours. */
+  background: linear-gradient(
+    100deg,
+    var(--ink) 35%,
+    var(--gold) 75%,
+    var(--chronicle-branch)
+  );
+  background-clip: text;
+  color: transparent;
+  padding-bottom: 0.08em;
+  /* Fitted to the words, so the gradient runs across them. */
+  width: fit-content;
+  max-width: 100%;
+}
+.guide-lead {
+  max-width: 600px;
+}
+.guide-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 600px;
+  margin-top: var(--space-3);
+  padding-left: 18px;
+  border-left: 3px solid var(--chronicle-branch);
+}
+.guide-gate p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.guide-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 760px);
+  justify-content: center;
+  align-items: start;
+  gap: clamp(32px, 6vw, 88px);
+  padding-top: var(--space-4);
+}
+.guide-contents {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.guide-contents p {
+  margin-bottom: 10px;
+  font: 600 11px var(--label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.guide-contents a {
+  padding: 9px 14px;
+  border-left: 2px solid var(--frame-line);
+  font: 13px / 1.45 var(--label);
+  color: var(--muted);
+}
+.guide-contents a:hover,
+.guide-contents a:focus-visible {
+  border-left-color: var(--gold);
+  color: var(--ink);
+}
+
+.guide-body {
+  padding-bottom: var(--space-4);
+}
+.guide-body section,
+.guide-body footer {
+  margin-top: var(--space-6);
+  scroll-margin-top: var(--space-4);
+}
+.guide-body > section:first-of-type {
+  margin-top: var(--space-3);
+}
+.guide-body h2 {
+  margin-bottom: 22px;
+  font: 700 clamp(26px, 3vw, 36px) / 1.2 var(--display);
+}
+.guide-body h2::after {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 4px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--gold), var(--chronicle-branch));
+}
+.guide-paragraph {
+  margin-bottom: 18px;
+}
+.guide-paragraph > p {
+  font: 18px / 1.8 var(--reading);
+}
+.guide-opening .guide-paragraph:first-child > p::first-letter {
+  float: left;
+  margin: 6px 12px 0 0;
+  font: 700 64px / 0.9 var(--display);
+  color: var(--gold);
+}
+
+/* Events run down a thread, one knot to a paragraph. */
+.guide-thread .guide-text,
+.guide-thread .guide-opening {
+  counter-reset: knot;
+}
+.guide-thread .guide-paragraph {
+  position: relative;
+  margin: 0;
+  padding: 0 0 28px 54px;
+  counter-increment: knot;
+}
+.guide-thread .guide-paragraph::before {
+  content: counter(knot);
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+  background: var(--chronicle-ground);
+  font: 700 13px var(--label);
+  color: var(--gold);
+}
+.guide-thread .guide-paragraph:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 37px;
+  bottom: 4px;
+  left: 15px;
+  width: 2px;
+  background: linear-gradient(var(--gold), var(--chronicle-branch));
+  opacity: 0.45;
+}
+
+.new-story .guide-paragraph button {
+  min-height: 26px;
+  min-width: 26px;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 0 7px;
+  vertical-align: text-top;
+  font: 12px var(--label);
+  color: var(--gold);
+}
+.new-story .guide-paragraph button[aria-expanded="true"] {
+  background: var(--gold);
+  color: var(--chronicle-accent-ink, #17132c);
+}
+.guide-paragraph aside {
+  margin-top: 12px;
+  padding: 16px 20px;
+  border-left: 3px solid var(--chronicle-branch);
+  border-radius: 0 14px 14px 0;
+  background: var(--chronicle-surface);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.guide-paragraph aside p {
+  margin-top: 8px;
+}
+.guide-paragraph aside small {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.guide-cast {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+.guide-cast.main {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.guide-cast li {
+  --face: var(--gold);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px;
+  border: 1px solid var(--frame-line);
+  border-radius: 22px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--face) 14%, var(--chronicle-surface)),
+    var(--chronicle-surface) 55%
+  );
+}
+.guide-cast li:nth-child(even) {
+  --face: var(--chronicle-branch);
+}
+.guide-face {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 14px;
+  border: 2px solid var(--face);
+  border-radius: 50%;
+  font: 700 20px var(--display);
+  color: var(--face);
+}
+.guide-cast.main .guide-face {
+  width: 76px;
+  height: 76px;
+  font-size: 28px;
+}
+.guide-cast h3 {
+  font: 700 20px / 1.3 var(--display);
+}
+.guide-cast .guide-paragraph {
+  margin: 8px 0 12px;
+}
+.guide-cast .guide-paragraph > p {
+  font-size: 15px;
+  line-height: 1.65;
+}
+.guide-cast a {
+  margin-top: auto;
+  font: 600 13px var(--label);
+}
+.guide-cast a,
+.guide-body footer a {
+  color: var(--gold);
+}
+.guide-body footer ul {
+  padding-left: 18px;
+  font-size: 14px;
+}
+.guide-body footer .new-note {
+  margin-top: 12px;
+}
+.guide-again {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 860px) {
+  .guide-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .guide-contents {
+    position: static;
+    flex-flow: row wrap;
+    gap: 8px;
+  }
+  .guide-contents p {
+    width: 100%;
+    margin: 0;
+  }
+  .guide-contents a {
+    border: 1px solid var(--frame-line);
+    border-radius: 999px;
+  }
+  .guide-hero .story-motif {
+    max-width: 200px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-hero .story-motif {
+    animation: none;
+  }
+  .chronicle-shell.new-story.guide-page {
+    scroll-behavior: auto;
+  }
+}

@@ -1,3 +1,5 @@
+import type { StoryTheme } from "@/features/narrative/contracts";
+
 export type Kind = "summary" | "arc" | "character";
 
 export interface Intent {
@@ -14,6 +16,8 @@ export interface GuideJob {
   state: "building" | "ready" | "failed" | "interrupted";
   messages: string[];
   error: string;
+  /** The story's look, shared by every page about it. */
+  theme: StoryTheme;
 }
 export interface GuideSource {
   number: number;

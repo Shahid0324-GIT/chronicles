@@ -57,7 +57,7 @@ def _under(block: Block, words: Sequence[str]) -> bool:
     return any(word in part.casefold() for part in block.path for word in words)
 
 
-def _short_title(title: str) -> str:
+def short_title(title: str) -> str:
     """A title without its subtitle or bracketed note, as related pages repeat it."""
     return re.split(r"\s+[(\-−–—]", title)[0].strip()
 
@@ -109,7 +109,7 @@ async def related_pages(
     say: Report,
 ) -> list[Article]:
     """The main page, the pages it links that fit the request, and other languages."""
-    short = plain(_short_title(main.title))
+    short = plain(short_title(main.title))
     wanted = [plain(w) for w in subject.split() if len(plain(w)) > 2]
     candidates = [
         (title, text)
@@ -149,13 +149,13 @@ async def related_pages(
     languages: dict[str, str] = {}
     for article in found:
         for code, url in article.languages.items():
-            if code != "en" and _short_title(article.title) == _short_title(main.title):
+            if code != "en" and short_title(article.title) == short_title(main.title):
                 languages.setdefault(code, url)
     for url in languages.values():
         other = await add(url)
         if other is None or kind == "arc":
             continue
-        base = plain(_short_title(other.title))
+        base = plain(short_title(other.title))
         lists = [
             title
             for title, _text in other.links
@@ -219,7 +219,7 @@ async def select_character(
 
 
 def select_summary(pages: list[Article], say: Report) -> list[Passage]:
-    main = {a.url for a in pages if _short_title(a.title) == a.title}
+    main = {a.url for a in pages if short_title(a.title) == a.title}
     found = [
         Passage(article, block)
         for article in pages

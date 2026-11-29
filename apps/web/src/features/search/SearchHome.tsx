@@ -2,7 +2,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Motif from "@/features/article/Motif";
 import { themeForUniverse, themeStyle } from "@/features/chronicle/design";
+import { KICKERS, pageTitle, shortStory } from "@/features/guide/model";
+import { storyThemeStyle } from "@/features/theme/story-theme";
 import {
   KIND_LABELS,
   STATE_LABELS,
@@ -232,10 +235,16 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
           <ul>
             {saved.map((job) => (
               <li key={job.key}>
-                <Link href={`/guide/${job.key}`}>
-                  <strong>{job.title}</strong>
-                  <span>{job.story}</span>
-                  <small>{STATE_LABELS[job.state]}</small>
+                <Link
+                  href={`/guide/${job.key}`}
+                  style={storyThemeStyle(job.theme)}
+                >
+                  <Motif kind={job.theme.motif} />
+                  <small>{KICKERS[job.kind]}</small>
+                  <strong>{pageTitle(job.kind, job.story, job.title)}</strong>
+                  <span>
+                    {shortStory(job.story)} · {STATE_LABELS[job.state]}
+                  </span>
                 </Link>
               </li>
             ))}

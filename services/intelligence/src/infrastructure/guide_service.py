@@ -5,8 +5,15 @@ from pathlib import Path
 
 from src.application.guide import Guide
 from src.application.guide_builder import build_guide
-from src.application.guide_jobs import GuideJob, GuideJobs, GuideMaker, GuideRequest
+from src.application.guide_jobs import (
+    GuideJob,
+    GuideJobs,
+    GuideMaker,
+    GuideRequest,
+    story_key,
+)
 from src.application.search_intent import Intent, understand
+from src.application.story_theme import StoryTheme, choose_theme, fallback_theme, palette
 from src.infrastructure.story_pipeline import model_calls
 from src.infrastructure.wikipedia import Wikipedia
 
@@ -65,6 +72,19 @@ class GuideFiles:
     def keep(self, key: str, guide: Guide) -> None:
         self._write(self._path(key, "guide"), guide.model_dump_json(indent=2))
 
+    def theme(self, story: str) -> StoryTheme | None:
+        path = self._path(story_key(story), "theme")
+        if not path.is_file():
+            return None
+        return StoryTheme.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def keep_theme(self, story: str, theme: StoryTheme) -> None:
+        self._write(self._path(story_key(story), "theme"), theme.model_dump_json(indent=2))
+
+    def colours(self, story: str) -> dict[str, str]:
+        """The story's chosen look, or a steady one of its own until it has one."""
+        return palette(self.theme(story) or fallback_theme(story_key(story)))
+
 
 class WikipediaGuideMaker:
     def __init__(self, cache: Path) -> None:
@@ -82,6 +102,12 @@ class WikipediaGuideMaker:
             model_calls(self.cache, True, report, TRANSLATE_RULES),
             report,
         )
+
+    async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None:
+        opening = next((s.paragraphs[0].text for s in guide.sections if s.paragraphs), "")
+        # A few attempts only: the default look is a fine stand-in.
+        infer = model_calls(self.cache, True, report, GUIDE_RULES, attempts=3)
+        return await choose_theme(guide.story, "story", opening, [], infer, [])
 
 
 class Guides:

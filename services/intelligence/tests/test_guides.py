@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
-from src.application.guide_jobs import GuideRequest, guide_key
+from src.application.guide_jobs import GuideRequest, guide_key, story_key
 from src.application.guide_research import Passage, main_page, translate
 from src.application.guide_writer import (
     cast_entries,
@@ -21,6 +21,7 @@ from src.application.guide_writer import (
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
+from src.application.story_theme import StoryTheme
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.guide_service import Guides
 from src.infrastructure.wikipedia import Wikipedia, parse_article
@@ -350,9 +351,20 @@ async def test_a_search_naming_no_character_is_unclear() -> None:
     assert (await understand("lantern marsh person", vague)).kind == "unclear"
 
 
+def test_a_story_has_one_name_with_or_without_its_subtitle() -> None:
+    assert story_key("Lantern Marsh − The Long Night") == story_key("Lantern Marsh")
+    assert story_key("Lantern Marsh (novel)") == "lantern-marsh"
+    assert story_key("灯泽")
+
+
 class Maker:
     def __init__(self) -> None:
         self.calls = 0
+        self.looks = 0
+
+    async def look(self, guide: Guide, report: Any) -> StoryTheme:
+        self.looks += 1
+        return StoryTheme(ground="#101030", accent="#ffc857", second="#6cb8ff", style="gothic")
 
     async def make(self, request: GuideRequest, report: Any) -> Guide:
         self.calls += 1
@@ -386,6 +398,8 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         await app.state.guides.jobs.tasks[job["key"]]
         done = (await client.get(f"/api/guides/{job['key']}")).json()
         assert done["job"]["state"] == "ready"
+        assert done["job"]["theme"]["style"] == "gothic"
+        assert stopped["job"]["theme"]["style"] != "gothic"
         assert done["guide"]["title"] == "Lantern Marsh: summary and cast"
         # Asking again opens the saved page without building it twice.
         again = (await client.post("/api/guides", json=wanted, headers=local)).json()
@@ -394,6 +408,8 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         assert (await client.post(rewrite, headers=local)).status_code == 202
         await app.state.guides.jobs.tasks[job["key"]]
         assert maker.calls == 3
+        # The story keeps the look it was first given.
+        assert maker.looks == 1
         listed = (await client.get("/api/guides")).json()["jobs"]
         assert [j["key"] for j in listed] == [job["key"]]
         assert (await client.get("/api/guides/unknown")).status_code == 404

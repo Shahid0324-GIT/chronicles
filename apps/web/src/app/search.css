@@ -37,23 +37,64 @@
 .search-saved ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
+  gap: 14px;
   margin-top: 14px;
   padding: 0;
   list-style: none;
 }
+/* Each card wears its story's colours and type. */
 .search-saved a {
+  /* The page's short names are set above the card, so they are set again for it. */
+  --gold: var(--chronicle-accent);
+  --ink: var(--chronicle-ink);
+  --muted: var(--chronicle-muted);
+  position: relative;
   display: flex;
   flex-direction: column;
+  gap: 4px;
   height: 100%;
-  padding: 16px 18px;
+  min-height: 150px;
+  padding: 18px 20px;
+  overflow: hidden;
   border: 1px solid var(--frame-line);
-  border-radius: 18px;
-  background: var(--chronicle-surface);
+  border-radius: 22px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--chronicle-accent) 22%, var(--chronicle-surface)),
+    var(--chronicle-ground) 70%
+  );
+  color: var(--chronicle-ink);
+  transition: transform 0.2s;
 }
-.search-saved span,
+.search-saved a:hover,
+.search-saved a:focus-visible {
+  transform: translateY(-3px);
+}
+.search-saved .story-motif {
+  position: absolute;
+  right: -30px;
+  bottom: -34px;
+  width: 130px;
+  opacity: 0.55;
+}
+.search-saved strong {
+  margin-block: auto 0;
+  font: 700 24px / 1.2 var(--display);
+}
+.search-saved span {
+  font-size: 13px;
+  color: var(--chronicle-muted);
+}
 .search-saved small {
-  color: var(--muted);
+  font: 600 11px var(--label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--chronicle-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-saved a {
+    transition: none;
+  }
 }
 .search-more {
   display: flex;
@@ -64,100 +105,4 @@
 }
 .search-more a {
   color: var(--gold);
-}
-
-.guide-body {
-  padding-bottom: var(--space-4);
-}
-.guide-again {
-  margin-bottom: var(--space-5);
-}
-.guide-body section,
-.guide-body footer {
-  margin-top: var(--space-5);
-}
-.guide-body h2 {
-  margin-bottom: 14px;
-  font: 700 28px / 1.2 var(--display);
-}
-.guide-body h3 {
-  font: 700 18px var(--display);
-}
-.guide-contents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: var(--space-3);
-}
-.guide-contents a {
-  padding: 8px 16px;
-  border: 1px solid var(--frame-line);
-  border-radius: 999px;
-  font-size: 13px;
-}
-.guide-paragraph {
-  margin-bottom: 16px;
-}
-.guide-paragraph > p {
-  font: 18px / 1.75 var(--reading);
-}
-.new-story .guide-paragraph button {
-  min-height: 26px;
-  min-width: 26px;
-  justify-content: center;
-  margin-left: 4px;
-  padding: 0 7px;
-  vertical-align: text-top;
-  font: 12px var(--label);
-  color: var(--gold);
-}
-.new-story .guide-paragraph button[aria-expanded="true"] {
-  background: var(--gold);
-  color: var(--chronicle-accent-ink, #17132c);
-}
-.guide-paragraph aside {
-  margin-top: 10px;
-  padding: 14px 18px;
-  border-left: 3px solid var(--gold);
-  border-radius: 0 12px 12px 0;
-  background: var(--chronicle-surface);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.guide-paragraph aside p {
-  margin-top: 8px;
-}
-.guide-paragraph aside small {
-  display: block;
-  margin-top: 10px;
-  color: var(--muted);
-}
-.guide-cast {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
-}
-.guide-cast > div {
-  padding: 18px;
-  border: 1px solid var(--frame-line);
-  border-radius: 18px;
-  background: var(--chronicle-surface);
-}
-.guide-cast .guide-paragraph {
-  margin: 8px 0;
-}
-.guide-cast .guide-paragraph > p {
-  font-size: 15px;
-  line-height: 1.6;
-}
-.guide-cast a,
-.guide-body footer a {
-  color: var(--gold);
-}
-.guide-body footer ul {
-  padding-left: 18px;
-  font-size: 14px;
-}
-.guide-body footer .new-note {
-  margin-top: 12px;
 }

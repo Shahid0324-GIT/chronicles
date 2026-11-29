@@ -39,6 +39,14 @@ newer text or app fixes; unchanged steps are reused.
 Every paragraph lists its sources. Opening one shows the English text, the original when
 it was translated, and the page link.
 
+## Look
+
+Each story gets one look, chosen by a model after its first page (background, two colours,
+heading type and artwork) and shared by all its pages and home cards. Code keeps text
+readable whatever is chosen, and a story with no choice yet gets a steady default of its
+own. A story is the same one with or without its subtitle. To change a look, edit
+`library/_guides/<story>.theme.json`.
+
 ## Files and API
 
 Pages are saved in `library/_guides/` (git-ignored) as `<key>.job.json` and

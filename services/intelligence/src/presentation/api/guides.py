@@ -27,8 +27,9 @@ def guides(request: Request) -> Guides:
 Service = Annotated[Guides, Depends(guides)]
 
 
-def _job(job: GuideJob) -> dict[str, Any]:
+def _job(job: GuideJob, service: Guides) -> dict[str, Any]:
     return {
+        "theme": service.files.colours(job.request.story),
         "key": job.key,
         "kind": job.request.kind,
         "story": job.request.story,
@@ -50,7 +51,7 @@ async def understand(search: Query, service: Service) -> dict[str, Any]:
 
 @router.get("")
 async def every(service: Service) -> dict[str, Any]:
-    return {"jobs": [_job(job) for job in service.jobs.every()]}
+    return {"jobs": [_job(job, service) for job in service.jobs.every()]}
 
 
 @router.get("/{key}")
@@ -61,13 +62,14 @@ async def one(key: Key, service: Service) -> dict[str, Any]:
         raise HTTPException(404, str(error)) from None
     # An earlier version stays readable if writing it again stopped.
     guide = service.files.guide(key) if job.state != "building" else None
-    return {"job": _job(job), "guide": guide.model_dump(mode="json") if guide else None}
+    shown = guide.model_dump(mode="json") if guide else None
+    return {"job": _job(job, service), "guide": shown}
 
 
 @router.post("", dependencies=[Local], status_code=202)
 async def create(wanted: GuideRequest, service: Service) -> dict[str, Any]:
     try:
-        return _job(service.jobs.start(wanted))
+        return _job(service.jobs.start(wanted), service)
     except JobError as error:
         raise HTTPException(409, str(error)) from None
 
@@ -75,6 +77,6 @@ async def create(wanted: GuideRequest, service: Service) -> dict[str, Any]:
 @router.post("/{key}/resume", dependencies=[Local], status_code=202)
 async def resume(key: Key, service: Service) -> dict[str, Any]:
     try:
-        return _job(service.jobs.resume(key))
+        return _job(service.jobs.resume(key), service)
     except JobError as error:
         raise HTTPException(409, str(error)) from None

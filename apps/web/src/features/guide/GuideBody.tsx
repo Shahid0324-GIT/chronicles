@@ -1,0 +1,178 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import {
+  LANGUAGE_NAMES,
+  type Guide,
+  type GuideSource,
+} from "@/features/search/model";
+import { initials, isNarrative } from "./model";
+
+const CAST = [
+  ["main", "Main cast"],
+  ["supporting", "Supporting cast"],
+] as const;
+
+/** The written page: a contents rail beside its sections, cast and sources. */
+export default function GuideBody({ guide }: { guide: Guide }) {
+  const sources = new Map(guide.sources.map((s) => [s.number, s]));
+  const pages = [...new Map(guide.sources.map((s) => [s.url, s])).values()];
+  const translated = guide.sources.some((s) => s.original);
+  return (
+    <div className="guide-layout">
+      <nav aria-label="On this page" className="guide-contents">
+        <p>On this page</p>
+        {guide.sections.map((s, index) => (
+          <a key={s.heading} href={`#part-${index}`}>
+            {s.heading}
+          </a>
+        ))}
+        {guide.cast.length > 0 && <a href="#cast">Cast</a>}
+        <a href="#sources">Sources</a>
+      </nav>
+      <article className="guide-body">
+        {translated && (
+          <p className="new-note">
+            Some sources were machine translated from Japanese or Chinese. The
+            original is shown beside each translation.
+          </p>
+        )}
+        {guide.sections.map((section, index) => (
+          <section
+            key={section.heading}
+            id={`part-${index}`}
+            className={isNarrative(section.heading) ? "guide-thread" : ""}
+          >
+            <h2>{section.heading}</h2>
+            {section.paragraphs.length === 0 && (
+              <p className="new-note">Not found in the pages that were read.</p>
+            )}
+            <div className={index === 0 ? "guide-opening" : "guide-text"}>
+              {section.paragraphs.map((p, n) => (
+                <Cited
+                  key={n}
+                  text={p.text}
+                  cites={p.cites}
+                  sources={sources}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+        {CAST.map(([role, heading]) => {
+          const members = guide.cast.filter((m) => m.role === role);
+          if (!members.length) return null;
+          return (
+            <section key={role} id={role === "main" ? "cast" : undefined}>
+              <h2>{heading}</h2>
+              <ul className={`guide-cast ${role}`}>
+                {members.map((member) => (
+                  <li key={member.name}>
+                    <span className="guide-face" aria-hidden="true">
+                      {initials(member.name)}
+                    </span>
+                    <h3>{member.name}</h3>
+                    <Cited
+                      text={member.text}
+                      cites={member.cites}
+                      sources={sources}
+                    />
+                    <Link
+                      href={{
+                        pathname: "/",
+                        query: { character: member.name, story: guide.story },
+                      }}
+                    >
+                      More about {member.name} →
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        <footer id="sources">
+          <h2>Sources</h2>
+          <ul>
+            {pages.map((page) => (
+              <li key={page.url}>
+                <a href={page.url} rel="noreferrer" target="_blank">
+                  {page.title}
+                </a>{" "}
+                ({LANGUAGE_NAMES[page.language] ?? page.language} Wikipedia,{" "}
+                <a href={page.licence} rel="noreferrer" target="_blank">
+                  licence
+                </a>
+                )
+              </li>
+            ))}
+          </ul>
+          <p className="new-note">
+            Text adapted from Wikipedia contributors
+            {translated ? ", with machine translation" : ""}, under its licence.
+          </p>
+          {guide.notes.length > 0 && (
+            <details>
+              <summary>{guide.notes.length} checking notes</summary>
+              <ul>
+                {guide.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </footer>
+      </article>
+    </div>
+  );
+}
+
+function Cited({
+  text,
+  cites,
+  sources,
+}: {
+  text: string;
+  cites: number[];
+  sources: Map<number, GuideSource>;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  const source = open === null ? undefined : sources.get(open);
+  return (
+    <div className="guide-paragraph">
+      <p>
+        {text}{" "}
+        {cites.map((number) => (
+          <button
+            key={number}
+            type="button"
+            aria-expanded={open === number}
+            aria-label={`Source ${number}`}
+            onClick={() => setOpen(open === number ? null : number)}
+          >
+            {number}
+          </button>
+        ))}
+      </p>
+      {source && (
+        <aside aria-label={`Source ${source.number}`}>
+          <strong>
+            <a href={source.url} rel="noreferrer" target="_blank">
+              {source.title}
+            </a>
+            {source.heading && ` · ${source.heading}`}
+          </strong>
+          <p>{source.text}</p>
+          {source.original && (
+            <>
+              <small>
+                Original {LANGUAGE_NAMES[source.language] ?? source.language}
+              </small>
+              <p lang={source.language}>{source.original}</p>
+            </>
+          )}
+        </aside>
+      )}
+    </div>
+  );
+}

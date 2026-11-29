@@ -11,8 +11,10 @@ from typing import Literal, Protocol
 from pydantic import Field
 
 from src.application.guide import Guide, Kind
+from src.application.guide_research import short_title
 from src.application.research_contracts import StructuredModel
 from src.application.story_jobs import KEPT_MESSAGES, JobError, slug_of
+from src.application.story_theme import StoryTheme
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +53,21 @@ class GuideStore(Protocol):
 
     def keep(self, key: str, guide: Guide) -> None: ...
 
+    def theme(self, story: str) -> StoryTheme | None: ...
+
+    def keep_theme(self, story: str, theme: StoryTheme) -> None: ...
+
 
 class GuideMaker(Protocol):
     async def make(self, request: GuideRequest, report: Callable[[str], None]) -> Guide: ...
+
+    async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None: ...
+
+
+def story_key(story: str) -> str:
+    """One name for a story however it was typed, with or without its subtitle."""
+    name = slug_of(short_title(story.strip()))[:60].strip("-")
+    return name or hashlib.sha256(story.strip().casefold().encode()).hexdigest()[:12]
 
 
 def guide_key(request: GuideRequest) -> str:
@@ -106,6 +120,19 @@ class GuideJobs:
             raise JobError("That page is already being written")
         return self._launch(job.model_copy(update={"state": "building", "error": ""}))
 
+    async def _dress(self, story: str, guide: Guide, report: Callable[[str], None]) -> None:
+        """Choose a story's look once; every page about it then shares it."""
+        if self.store.theme(story) is not None:
+            return
+        try:
+            theme = await self.maker.look(guide, report)
+        except Exception as error:
+            # A finished page is worth more than its colours.
+            logger.warning("No look was chosen for %s", story, exc_info=error)
+            return
+        if theme is not None:
+            self.store.keep_theme(story, theme)
+
     def _save(self, job: GuideJob) -> GuideJob:
         job = job.model_copy(update={"updated": datetime.now(UTC).isoformat()})
         self.store.save(job)
@@ -126,7 +153,9 @@ class GuideJobs:
             if self.gate.locked():
                 report("Waiting for another page to finish")
             async with self.gate:
-                self.store.keep(job.key, await self.maker.make(job.request, report))
+                guide = await self.maker.make(job.request, report)
+                self.store.keep(job.key, guide)
+                await self._dress(job.request.story, guide, report)
                 job = self._save(job.model_copy(update={"state": "ready"}))
         except Exception as error:
             logger.warning("Guide build failed for %s", job.key, exc_info=error)

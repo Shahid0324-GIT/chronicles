@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { initials, isNarrative, pageTitle } from "@/features/guide/model";
 import {
   canBuild,
   guidePath,
   isWikipediaPage,
   type Intent,
 } from "@/features/search/model";
+
+describe("story pages", () => {
+  it("heads a summary with its story and other pages with their subject", () => {
+    const story = "Lantern Marsh − The Long Night";
+    expect(pageTitle("summary", story, "Summary and cast")).toBe(
+      "Lantern Marsh",
+    );
+    expect(pageTitle("character", story, "Wren")).toBe("Wren");
+    expect(isNarrative("What happens")).toBe(true);
+    expect(isNarrative("Personality")).toBe(false);
+    expect(initials("Wren of the Marsh")).toBe("WO");
+  });
+});
 
 describe("search requests", () => {
   it("forwards only the guide paths", () => {
