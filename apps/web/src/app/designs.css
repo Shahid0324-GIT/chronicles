@@ -61,7 +61,6 @@
     .guide-cast li,
     .guide-face,
     .guide-contents a,
-    .search-saved a,
     .guide-paragraph aside
   ),
 .new-story .search-saved a[data-shape="sharp"] {
@@ -107,6 +106,14 @@
 /* Backgrounds. "aurora" is the glow in guide.css. */
 .search-home > .chronicle-atmosphere {
   position: fixed;
+}
+/* Words sit straight on the artwork here, so it is quieter and they cast a shade. */
+.chronicle-shell.new-story.search-home > .guide-banner {
+  opacity: 0.28;
+}
+.search-home > :is(header, p, form),
+.search-home > header p {
+  text-shadow: 0 1px 10px var(--chronicle-ground);
 }
 .new-story[data-ambience="stars"] > .chronicle-atmosphere {
   background:
