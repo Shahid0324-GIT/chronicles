@@ -12,7 +12,12 @@ from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key
 from src.application.guide_research import Passage, main_page, translate
-from src.application.guide_writer import cast_entries, later_passages, one_telling
+from src.application.guide_writer import (
+    cast_entries,
+    later_passages,
+    one_telling,
+    write_sections,
+)
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
@@ -200,6 +205,31 @@ async def test_character_guide_reads_only_their_entry() -> None:
     assert guide.title == "Wren Alder · Lantern Marsh"
     assert {s.heading for s in guide.sources} == {"Main / Wren Alder"}
     assert [s.heading for s in guide.sections][0] == "Overview"
+
+
+@pytest.mark.asyncio
+async def test_only_a_status_may_restate_earlier_events() -> None:
+    asked: dict[str, str] = {}
+
+    async def writer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        if schema.__name__ == "Sorting":
+            return schema.model_validate({"sections": [{"key": "arcs", "numbers": [1]}]})
+        if schema.__name__ == "SectionDraft":
+            asked[prompt.split("'")[1]] = prompt
+        return await model(prompt, schema, task)
+
+    source = GuideSource(
+        number=1,
+        title="Lantern Marsh",
+        url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+        language="en",
+        text="Wren keeps the lamp.",
+    )
+    await write_sections("Wren", "character", [source], writer, lambda _m: None)
+    arcs = asked["Role in the story, arc by arc"]
+    assert "Do not retell" in arcs and "already_written" in arcs
+    status = asked["Latest known status"]
+    assert "Do not retell" not in status and "already_written" not in status
 
 
 @pytest.mark.asyncio

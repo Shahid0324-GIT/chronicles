@@ -250,18 +250,28 @@ async def write_sections(
             offered = {s.number for s in window}
             earlier = [p for s in sections for p in s.paragraphs] + written
 
+            # A status restates the latest events, which the page has usually told already.
+            fresh = (
+                ""
+                if key == "status"
+                else " Do not retell what is already written elsewhere on the page."
+            )
+
             async def attempt(
                 rejected: list[str],
+                fresh: str = fresh,
                 heading: str = heading,
                 covers: str = covers,
                 window: list[GuideSource] = window,
                 offered: set[int] = offered,
                 earlier: list[GuideParagraph] = earlier,
             ) -> tuple[list[GuideParagraph], list[str], list[str]]:
-                request = {
-                    "already_written": " ".join(p.text for p in earlier)[-2500:],
-                    "sources": _listing(window),
-                }
+                request: dict[str, object] = {"sources": _listing(window)}
+                if fresh:
+                    request = {
+                        "already_written": " ".join(p.text for p in earlier)[-2500:],
+                        **request,
+                    }
                 if rejected:
                     request["rejected"] = " ".join(rejected)[:2000]
                 draft = SectionDraft.model_validate(
@@ -271,8 +281,8 @@ async def write_sections(
                         "clear connected prose in English, in your own words, with as much "
                         "concrete detail as the sources give. Name each person the first "
                         "time. Every paragraph lists the source numbers it uses. Return no "
-                        "paragraphs when the sources say nothing on this. Do not retell what "
-                        "is already written elsewhere on the page."
+                        "paragraphs when the sources say nothing on this."
+                        + fresh
                         + (
                             " The rejected sentences were not supported as worded: say only "
                             "the parts the sources do support."
