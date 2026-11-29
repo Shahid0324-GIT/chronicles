@@ -710,6 +710,14 @@ async def test_a_character_also_gets_the_episodes_that_name_them() -> None:
     )
     told = [p.block.text for p in found if p.article is season]
     assert told == ["Wren rows out alone."]
+    shorts = article(
+        "Lantern Marsh shorts",
+        blocks=[Block(("Episodes", "Episode 9"), "Wren juggles lamps for a joke.")],
+    )
+    found = await select_character(
+        [CAST_PAGE, shorts, season], "Lantern Marsh", "Wren Alder", model, lambda _m: None
+    )
+    assert not any(p.article is shorts and "juggles" in p.block.text for p in found)
     assert not mentions_name("All of them waited for one more.", "All For One")
     assert mentions_name("He feared All For One.", "All For One")
 

@@ -140,7 +140,8 @@ async def related_pages(
     limit = CHARACTER_PAGES if kind == "character" else PAGES
     chosen = await choose(
         f"Pick up to {limit} Wikipedia pages about the story '{story}' needed for {purpose}. "
-        "Leave out games, music, merchandise and pages about other stories.",
+        "Leave out games, music, merchandise, comedy shorts and spin-offs, and pages "
+        "about other stories.",
         [title for title, _text in candidates],
         infer,
         limit,
@@ -256,9 +257,12 @@ async def select_character(
         raise ValueError(f"Wikipedia has no entry for '{subject}' on the pages that were read")
     # Then every episode summary that names them, which tells what they actually do.
     taken = {(p.article.url, p.block) for p in entries}
+    # Season pages tell the main series, in order; other episode lists are often
+    # side shorts, so they are used only when there are no season pages.
+    seasons = sorted((a for a in pages if "season" in a.title.casefold()), key=lambda a: a.title)
     entries += [
         Passage(a, b)
-        for a in pages
+        for a in seasons or pages
         for b in a.blocks
         if (a.url, b) not in taken
         and any("Episode" in part for part in b.path)
