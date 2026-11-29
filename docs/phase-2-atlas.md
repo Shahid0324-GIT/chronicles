@@ -55,7 +55,7 @@ React useGSAP scopes and reverts overlay animations on universe, selection or mo
 
 ## Run and verify
 
-Use README's unchanged backend migration/seed instructions. From the root, install with npm ci --prefix apps/web and start with npm run dev --prefix apps/web.
+Use the backend migration/seed instructions in [atlas and research notes](atlas-and-research.md#database-migration-and-illustrative-sample). From the root, install with npm ci --prefix apps/web and start with npm run dev --prefix apps/web.
 
 Run npm run test, lint, typecheck, format:check and build with --prefix apps/web. Unit tests need no backend; their synthetic fixtures are never imported by the app.
 
