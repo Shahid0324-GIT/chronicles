@@ -67,7 +67,10 @@
 }
 
 .guide-body {
-  padding-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
+}
+.guide-again {
+  margin-bottom: var(--space-5);
 }
 .guide-body section,
 .guide-body footer {

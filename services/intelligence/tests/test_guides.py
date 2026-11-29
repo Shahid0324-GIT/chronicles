@@ -8,11 +8,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
 
-from src.application.guide import Article, Block, Guide
+from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key
 from src.application.guide_research import Passage, main_page, translate
-from src.application.guide_writer import cast_entries
+from src.application.guide_writer import cast_entries, one_telling
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
@@ -230,6 +230,54 @@ def test_cast_comes_from_one_list_of_characters() -> None:
     assert [p.block.path[-1] for p in cast_entries(passages)] == ["Wren Alder", "Tobin Reed"]
 
 
+def test_cast_entry_uses_its_description_not_its_voice_credits() -> None:
+    credits = "Voiced by: a performer with a long name (English)"
+    described = "A ferry keeper who keeps the last lamp of the marsh burning through every night."
+    page = article(
+        "List of Lantern Marsh characters",
+        blocks=[Block(("Main", "Wren"), credits), Block(("Main", "Wren"), described)],
+    )
+    assert [p.block.text for p in cast_entries([Passage(page, b) for b in page.blocks])] == [
+        described
+    ]
+
+
+def test_a_name_in_its_own_list_owns_the_paragraphs_after_it() -> None:
+    body = HTML.replace(
+        '<div class="mw-heading"><h2>References</h2></div>',
+        '<div class="mw-heading"><h2>Main</h2></div><dl><dt>Tobin Reed</dt></dl>'
+        "<ul><li>Voiced by someone.</li></ul><p>A reed cutter.</p>"
+        '<div class="mw-heading"><h2>Places</h2></div><p>The marsh.</p>',
+    )
+    body = body.replace(
+        '<div class="mw-heading"><h2>Places</h2></div>',
+        "<p><b>Mara Fen</b> (the reed wife)</p><dl><dd>Voiced by another.</dd></dl>"
+        '<p>A net mender.</p><div class="mw-heading"><h2>Places</h2></div>',
+    )
+    blocks = parse_article(body, "https://en.wikipedia.org/wiki/Lantern_Marsh", "en").blocks
+    read = {block.text: block.path for block in blocks}
+    assert read["Voiced by another."] == ("Main", "Mara Fen (the reed wife)")
+    assert read["A net mender."] == ("Main", "Mara Fen (the reed wife)")
+    assert read["A reed cutter."] == ("Main", "Tobin Reed")
+    assert read["Voiced by someone."] == ("Main", "Tobin Reed")
+    assert read["The marsh."] == ("Places",)
+
+
+def test_the_story_is_told_from_one_language() -> None:
+    def source(number: int, language: str, text: str) -> GuideSource:
+        return GuideSource(
+            number=number,
+            title="Lantern Marsh",
+            url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+            language=language,
+            text=text,
+        )
+
+    sources = [source(1, "en", "Short."), source(2, "ja", "A far longer telling of events.")]
+    assert [s.number for s in one_telling(sources)] == [2]
+    assert one_telling([]) == []
+
+
 @pytest.mark.asyncio
 async def test_a_search_naming_no_character_is_unclear() -> None:
     async def vague(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
@@ -278,6 +326,10 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         # Asking again opens the saved page without building it twice.
         again = (await client.post("/api/guides", json=wanted, headers=local)).json()
         assert (again["state"], maker.calls) == ("ready", 2)
+        rewrite = f"/api/guides/{job['key']}/resume"
+        assert (await client.post(rewrite, headers=local)).status_code == 202
+        await app.state.guides.jobs.tasks[job["key"]]
+        assert maker.calls == 3
         listed = (await client.get("/api/guides")).json()["jobs"]
         assert [j["key"] for j in listed] == [job["key"]]
         assert (await client.get("/api/guides/unknown")).status_code == 404

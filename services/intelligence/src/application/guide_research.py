@@ -275,7 +275,8 @@ def glossary(pages: list[Article]) -> list[str]:
 
 
 def _numbers(text: str) -> set[str]:
-    return set(re.findall(r"\d+", text))
+    # Single digits are often rightly written as words, so only longer ones are checked.
+    return set(re.findall(r"\d{2,}", text))
 
 
 async def translate(

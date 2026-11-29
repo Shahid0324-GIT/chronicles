@@ -61,6 +61,20 @@ def _own_text(element: Tag) -> str:
     return _clean("".join(parts))
 
 
+def _is_name_line(paragraph: Tag) -> bool:
+    """A short bold name on its own line, which heads an entry in some lists."""
+    # The bold may be wrapped, so it is the text that has to begin with it.
+    bold = paragraph.find("b")
+    text = _clean(paragraph.get_text())
+    return (
+        bold is not None
+        and bool(_clean(bold.get_text()))
+        and text.startswith(_clean(bold.get_text()))
+        and len(text) <= 150
+        and not text.endswith((".", "。"))
+    )
+
+
 def _episode(row: Tag) -> tuple[str, str] | None:
     """An episode's label and summary from the two table rows that hold them."""
     title = row.select_one("td.summary")
@@ -78,6 +92,8 @@ def parse_blocks(body: Tag) -> list[Block]:
         noise.decompose()
     headings: dict[int, str] = {}
     terms: dict[int, str] = {}
+    # A name in a list of its own, whose entry follows as ordinary paragraphs.
+    standalone = ""
     blocks: list[Block] = []
 
     def add(path: list[str], text: str) -> None:
@@ -91,6 +107,7 @@ def parse_blocks(body: Tag) -> list[Block]:
             level = int(element.name[1])
             headings = {k: v for k, v in headings.items() if k < level}
             headings[level] = _clean(element.get_text())
+            standalone = ""
         elif element.name == "tr":
             if EPISODE_ROW in (element.get("class") or []):
                 if episode := _episode(element):
@@ -99,12 +116,18 @@ def parse_blocks(body: Tag) -> list[Block]:
             continue
         elif element.name == "dt":
             if element.parent is not None:
-                terms[id(element.parent)] = _own_text(element)
+                term = _own_text(element)
+                terms[id(element.parent)] = term
+                standalone = "" if element.find_next_sibling("dd") else term
         elif element.name == "p" and element.find_parent(["li", "dd"]):
             continue
+        elif element.name == "p" and _is_name_line(element):
+            standalone = _own_text(element)
         else:
             lists = [id(parent) for parent in element.find_parents("dl")]
             named = [terms[key] for key in reversed(lists) if terms.get(key)]
+            if not named and standalone:
+                named = [standalone]
             add([*above, *named], _own_text(element))
     return blocks
 

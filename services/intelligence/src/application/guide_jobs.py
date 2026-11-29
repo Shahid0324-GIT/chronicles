@@ -100,9 +100,10 @@ class GuideJobs:
         return self._launch(GuideJob(key=key, request=request, title=title, state="building"))
 
     def resume(self, key: str) -> GuideJob:
+        """Resume a stopped page, or write a finished one again; saved replies are reused."""
         job = self.get(key)
-        if job.state not in ("failed", "interrupted"):
-            raise JobError("Only a stopped page can be resumed")
+        if job.state == "building":
+            raise JobError("That page is already being written")
         return self._launch(job.model_copy(update={"state": "building", "error": ""}))
 
     def _save(self, job: GuideJob) -> GuideJob:

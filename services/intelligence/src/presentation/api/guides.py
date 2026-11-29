@@ -59,7 +59,8 @@ async def one(key: Key, service: Service) -> dict[str, Any]:
         job = service.jobs.get(key)
     except JobError as error:
         raise HTTPException(404, str(error)) from None
-    guide = service.files.guide(key) if job.state == "ready" else None
+    # An earlier version stays readable if writing it again stopped.
+    guide = service.files.guide(key) if job.state != "building" else None
     return {"job": _job(job), "guide": guide.model_dump(mode="json") if guide else None}
 
 

@@ -74,7 +74,7 @@ export default function GuidePage({ id }: { id: string }) {
           {error}
         </p>
       )}
-      {job && !guide && (
+      {job && job.state !== "ready" && (
         <section className="new-card" aria-labelledby="guide-progress">
           <h2 id="guide-progress">{STATE_LABELS[job.state]}</h2>
           {job.state === "building" && (
@@ -102,7 +102,20 @@ export default function GuidePage({ id }: { id: string }) {
       )}
       {guide &&
         (shown ? (
-          <GuideBody guide={guide} />
+          <>
+            <GuideBody guide={guide} />
+            {job?.state === "ready" && (
+              <section className="new-card guide-again">
+                <p className="new-note">
+                  Write the page again to pick up newer Wikipedia text or app
+                  fixes. Unchanged steps are reused.
+                </p>
+                <button type="button" onClick={resume}>
+                  Write it again
+                </button>
+              </section>
+            )}
+          </>
         ) : (
           <section className="new-card">
             <h2>Spoilers ahead</h2>

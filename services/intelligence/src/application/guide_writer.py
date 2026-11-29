@@ -50,6 +50,10 @@ OUTLINES: dict[Kind, tuple[tuple[str, str, str], ...]] = {
 }
 
 
+# Sections that tell events in order, which each language's pages tell in full.
+NARRATIVES: set[tuple[Kind, str]] = {("summary", "story"), ("arc", "events")}
+
+
 class Sorted(StructuredModel):
     key: str
     numbers: list[int] = Field(default_factory=list, max_length=100)
@@ -128,6 +132,17 @@ async def sort_sources(
     return {key: [found[n] for n in sorted(found)] for key, found in placed.items()}
 
 
+def one_telling(sources: list[GuideSource]) -> list[GuideSource]:
+    """The fullest language's passages, so a story is not told once per language."""
+    told: dict[str, int] = {}
+    for source in sources:
+        told[source.language] = told.get(source.language, 0) + len(source.text)
+    if not told:
+        return []
+    fullest = max(told, key=lambda language: told[language])
+    return [s for s in sources if s.language == fullest]
+
+
 def _windows(sources: list[GuideSource]) -> list[list[GuideSource]]:
     windows: list[list[GuideSource]] = []
     size = WINDOW
@@ -198,7 +213,8 @@ async def write_sections(
     sections: list[GuideSection] = []
     for key, heading, covers in OUTLINES[kind]:
         written: list[GuideParagraph] = []
-        windows = _windows(placed[key])
+        chosen = one_telling(placed[key]) if (kind, key) in NARRATIVES else placed[key]
+        windows = _windows(chosen)
         for count, window in enumerate(windows, 1):
             say(f"  writing '{heading}' {count} of {len(windows)}")
             offered = {s.number for s in window}
@@ -263,7 +279,10 @@ async def write_sections(
 
 
 def cast_entries(pages_passages: list[Passage]) -> list[Passage]:
-    """The first paragraph of each entry on the best list of characters, English first."""
+    """The fullest paragraph of each entry on the best list of characters, English first.
+
+    An entry often opens with voice credits, so the longest paragraph describes best.
+    """
     ordered = sorted(pages_passages, key=lambda p: p.article.language != "en")
     entries: dict[tuple[str, ...], Passage] = {}
     chosen = ""
@@ -273,7 +292,9 @@ def cast_entries(pages_passages: list[Passage]) -> list[Passage]:
             continue
         chosen = chosen or passage.article.url
         if passage.article.url == chosen and len(passage.block.text) > 40:
-            entries.setdefault(passage.block.path, passage)
+            held = entries.get(passage.block.path)
+            if held is None or len(passage.block.text) > len(held.block.text):
+                entries[passage.block.path] = passage
     return list(entries.values())[:CAST_ENTRIES]
 
 
