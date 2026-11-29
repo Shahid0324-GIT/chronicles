@@ -17,7 +17,8 @@ from src.application.research_contracts import StructuredModel
 
 Report = Callable[[str], None]
 # Source characters read per language, which bounds the free model calls a guide costs.
-BUDGET = {"en": 24_000, "ja": 7_000, "zh": 9_000}
+# A plot is cut from its end, so each limit has to hold a whole long plot section.
+BUDGET = {"en": 24_000, "ja": 12_000, "zh": 10_000}
 BATCH = 2_200
 PAGES = 4
 CANDIDATES = 90
@@ -25,6 +26,8 @@ LABELS = 600
 PLOT = ("premise", "plot", "synopsis", "story", "あらすじ", "ストーリー", "物語", "故事", "劇情")
 PLOT_MORE = ("剧情", "情节", "情節", "内容", "內容", "overview", "summary")
 CAST = ("character", "登場人物", "キャラクター", "角色", "人物")
+# Headings of side stories, which are not part of the main story's summary.
+ASIDES = ("side stor", "spin-off", "spinoff", "gaiden", "外伝", "番外", "外傳", "外传")
 
 
 class Picks(StructuredModel):
@@ -78,7 +81,7 @@ async def main_page(encyclopedia: Encyclopedia, story: str, title: str, link: st
     raise ValueError(f"No Wikipedia page was found for '{story}'; paste its link instead")
 
 
-async def _choose(question: str, options: list[str], infer: Infer, limit: int) -> list[int]:
+async def choose(question: str, options: list[str], infer: Infer, limit: int) -> list[int]:
     """Positions of the options a model picked, ignoring numbers that were not offered."""
     if not options:
         return []
@@ -119,7 +122,7 @@ async def related_pages(
         "character": f"the character {subject}: their own page and the list of characters",
         "arc": f"the arc '{subject}': season, episode-list or plot pages that cover it",
     }[kind]
-    chosen = await _choose(
+    chosen = await choose(
         f"Pick up to {PAGES} Wikipedia pages about the story '{story}' needed for {purpose}. "
         "Leave out games, music, merchandise and pages about other stories.",
         [title for title, _text in candidates],
@@ -192,7 +195,7 @@ async def select_character(
                     f"{block.path[-1][:80]} | under {above[:30]} | {article.language}",
                 )
     keys = list(labels)[:LABELS]
-    chosen = await _choose(
+    chosen = await choose(
         f"These are headings and entry names from Wikipedia pages about '{story}'. Pick "
         f"every one that is the entry of the character '{subject}', in any language. Do not "
         "pick other characters, even relatives or namesakes.",
@@ -221,7 +224,8 @@ def select_summary(pages: list[Article], say: Report) -> list[Passage]:
         Passage(article, block)
         for article in pages
         for block in article.blocks
-        if _under(block, PLOT + PLOT_MORE) or (not block.path and article.url in main)
+        if (_under(block, PLOT + PLOT_MORE) and not _under(block, ASIDES))
+        or (not block.path and article.url in main)
     ]
     if not found:
         raise ValueError("The pages that were read hold no story summary")
@@ -247,7 +251,7 @@ async def select_arc(
         f"{groups[k][0].block.text[:160]}"
         for k in keys
     ]
-    chosen = await _choose(
+    chosen = await choose(
         f"These are plot passages and episode summaries about '{story}'. Pick every one "
         f"that tells part of the arc the reader calls '{subject}', in story order, and "
         "none from other arcs.",
@@ -296,13 +300,25 @@ async def translate(
                 size = 0
             batches[-1].append((index, passage))
             size += length
-        for count, batch in enumerate(batches, 1):
-            say(f"  translating {LANGUAGES[language]} {count} of {len(batches)}")
+        # Each batch is asked for once more, in halves, if the reply misses passages.
+        queue = [(batch, False) for batch in batches]
+        while queue:
+            batch, second = queue.pop(0)
+            say(
+                f"  translating {LANGUAGES[language]}: {len(batch)} passages"
+                + (" again" if second else f", {len(queue)} groups after this")
+            )
             reply = Translations.model_validate(
                 await translator(
                     f"Translate each numbered {LANGUAGES[language]} passage into plain "
                     "English. The heading shows what it is about; translate the passage only. "
-                    "Spell names as in this list when they match: "
+                    + (
+                        "An earlier reply left these out or cut them short; translate every "
+                        "one in full. "
+                        if second
+                        else ""
+                    )
+                    + "Spell names as in this list when they match: "
                     + json.dumps(names, ensure_ascii=False)
                     + '\nReturn only JSON: {"items":[{"number":1,"english":""}]}\n'
                     + json.dumps(
@@ -320,19 +336,26 @@ async def translate(
                 )
             )
             done = {item.number: item.english.strip() for item in reply.items}
+            missed: list[tuple[int, Passage]] = []
             for n, (index, passage) in enumerate(batch, 1):
                 text = done.get(n, "")
                 original = passage.block.text
                 # English runs longer than Japanese or Chinese, so a short reply is a cut one.
                 if len(text) < len(original) * 0.8:
-                    notes.append(
-                        f"Dropped a {LANGUAGES[language]} passage that was not fully "
-                        f"translated: {original[:60]}"
-                    )
+                    missed.append((index, passage))
                     continue
                 english[index] = text
                 if lost := _numbers(original) - _numbers(text):
                     notes.append(f"Check numbers {sorted(lost)} in: {text[:90]}")
+            if missed and not second:
+                half = (len(missed) + 1) // 2
+                queue += [(missed[i : i + half], True) for i in range(0, len(missed), half)]
+            else:
+                notes += [
+                    f"Dropped a {LANGUAGES[language]} passage that was not fully "
+                    f"translated: {p.block.text[:60]}"
+                    for _i, p in missed
+                ]
     sources: list[GuideSource] = []
     for index, passage in enumerate(passages):
         article = passage.article

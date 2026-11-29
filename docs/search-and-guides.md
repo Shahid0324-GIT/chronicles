@@ -31,6 +31,11 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 5. Passages are sorted into sections, each section is written from its own passages, and
    a second call removes sentences it cannot find support for, after one rewrite.
 
+Events are told from the one language that tells them most fully, so a story is not told
+once per language; a summary adds later events from another language when that one stops
+sooner. Summaries leave side stories out. A finished page can be written again to pick up
+newer text or app fixes; unchanged steps are reused.
+
 Every paragraph lists its sources. Opening one shows the English text, the original when
 it was translated, and the page link.
 

@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field
 
 from src.application.guide import CastMember, GuideParagraph, GuideSection, GuideSource, Kind
-from src.application.guide_research import CAST, Passage, Report, plain
+from src.application.guide_research import CAST, Passage, Report, choose, plain
 from src.application.knowledge_presentation import Infer
 from src.application.research_contracts import StructuredModel
 
@@ -50,8 +50,13 @@ OUTLINES: dict[Kind, tuple[tuple[str, str, str], ...]] = {
 }
 
 
-# Sections that tell events in order, which each language's pages tell in full.
-NARRATIVES: set[tuple[Kind, str]] = {("summary", "story"), ("arc", "events")}
+# Sections that tell events, which each language's pages tell over again.
+NARRATIVES: set[tuple[Kind, str]] = {
+    ("summary", "story"),
+    ("arc", "setup"),
+    ("arc", "events"),
+    ("arc", "outcome"),
+}
 
 
 class Sorted(StructuredModel):
@@ -143,6 +148,25 @@ def one_telling(sources: list[GuideSource]) -> list[GuideSource]:
     return [s for s in sources if s.language == fullest]
 
 
+async def later_passages(
+    about: str, told: list[GuideSource], sources: list[GuideSource], infer: Infer
+) -> list[GuideSource]:
+    """Passages in other languages about events after the fullest telling stops."""
+    others = [s for s in sources if told and s.language != told[0].language]
+    if not others:
+        return []
+    chosen = await choose(
+        f"A page about {about} tells events in order and stops with these passages: "
+        + json.dumps(_listing(told[-2:], 900), ensure_ascii=False)
+        + " From the numbered passages below, pick only those about events that happen "
+        "after that point. Pick none that retell earlier events.",
+        [f"[{s.heading[:100]}] {s.text[:500]}" for s in others],
+        infer,
+        40,
+    )
+    return [others[i] for i in sorted(chosen)]
+
+
 def _windows(sources: list[GuideSource]) -> list[list[GuideSource]]:
     windows: list[list[GuideSource]] = []
     size = WINDOW
@@ -213,7 +237,13 @@ async def write_sections(
     sections: list[GuideSection] = []
     for key, heading, covers in OUTLINES[kind]:
         written: list[GuideParagraph] = []
+        if key == "status" and not placed[key]:
+            # The latest events show where a character stands.
+            placed[key] = placed.get("arcs", [])[-2:]
         chosen = one_telling(placed[key]) if (kind, key) in NARRATIVES else placed[key]
+        if (kind, key) == ("summary", "story"):
+            # Another language may carry the story further than the fullest one does.
+            chosen = [*chosen, *await later_passages(about, chosen, placed[key], infer)]
         windows = _windows(chosen)
         for count, window in enumerate(windows, 1):
             say(f"  writing '{heading}' {count} of {len(windows)}")

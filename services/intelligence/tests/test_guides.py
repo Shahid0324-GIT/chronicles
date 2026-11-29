@@ -12,7 +12,7 @@ from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key
 from src.application.guide_research import Passage, main_page, translate
-from src.application.guide_writer import cast_entries, one_telling
+from src.application.guide_writer import cast_entries, later_passages, one_telling
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
@@ -218,6 +218,19 @@ async def test_translation_keeps_the_original_and_drops_cut_replies() -> None:
     assert [s.language for s in sources] == ["en"]
     assert "not fully translated" in notes[0]
 
+    asked: list[str] = []
+
+    async def late(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        asked.append(prompt)
+        if len(asked) == 1:
+            return schema.model_validate({"items": []})
+        return await model(prompt, schema, task)
+
+    sources, notes = await translate(passages, [], late, lambda _m: None)
+    assert [s.language for s in sources] == ["zh", "en"]
+    assert (len(asked), notes) == (2, [])
+    assert asked[0] != asked[1]
+
 
 @pytest.mark.asyncio
 async def test_a_page_that_does_not_name_the_story_is_refused() -> None:
@@ -276,6 +289,27 @@ def test_the_story_is_told_from_one_language() -> None:
     sources = [source(1, "en", "Short."), source(2, "ja", "A far longer telling of events.")]
     assert [s.number for s in one_telling(sources)] == [2]
     assert one_telling([]) == []
+
+
+@pytest.mark.asyncio
+async def test_another_language_can_carry_the_story_further() -> None:
+    def source(number: int, language: str) -> GuideSource:
+        return GuideSource(
+            number=number,
+            title="Lantern Marsh",
+            url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+            language=language,
+            text=f"Passage {number}.",
+        )
+
+    async def last_only(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        assert list(data_of(prompt)) == ["1", "2"]
+        return schema.model_validate({"numbers": [2, 7]})
+
+    sources = [source(1, "ja"), source(2, "zh"), source(3, "zh")]
+    later = await later_passages("the story", sources[:1], sources, last_only)
+    assert [s.number for s in later] == [3]
+    assert await later_passages("the story", sources[:1], sources[:1], last_only) == []
 
 
 @pytest.mark.asyncio
