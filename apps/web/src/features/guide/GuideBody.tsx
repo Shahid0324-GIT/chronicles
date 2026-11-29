@@ -26,11 +26,16 @@ export default function GuideBody({
   const sources = new Map(guide.sources.map((s) => [s.number, s]));
   const pages = [...new Map(guide.sources.map((s) => [s.url, s])).values()];
   const translated = guide.sources.some((s) => s.original);
+  // Sections the sources say nothing on are named once, not shown as blanks.
+  const written = guide.sections.filter((s) => s.paragraphs.length > 0);
+  const missing = guide.sections
+    .filter((s) => s.paragraphs.length === 0)
+    .map((s) => s.heading);
   return (
     <div className="guide-layout">
       <nav aria-label="On this page" className="guide-contents">
         <p>On this page</p>
-        {guide.sections.map((s, index) => (
+        {written.map((s, index) => (
           <a key={s.heading} href={`#part-${index}`}>
             {s.heading}
           </a>
@@ -45,16 +50,13 @@ export default function GuideBody({
             original is shown beside each translation.
           </p>
         )}
-        {guide.sections.map((section, index) => (
+        {written.map((section, index) => (
           <section
             key={section.heading}
             id={`part-${index}`}
             className={isNarrative(section.heading) ? "guide-thread" : ""}
           >
             <h2>{section.heading}</h2>
-            {section.paragraphs.length === 0 && (
-              <p className="new-note">Not found in the pages that were read.</p>
-            )}
             <div className={index === 0 ? "guide-opening" : "guide-text"}>
               {section.paragraphs.map((p, n) => (
                 <Cited
@@ -67,6 +69,12 @@ export default function GuideBody({
             </div>
           </section>
         ))}
+        {missing.length > 0 && (
+          <p className="new-note guide-missing">
+            Not found in the pages that were read: {missing.join(", ")}. Adding
+            another page to your search may fill these in.
+          </p>
+        )}
         {CAST.map(([role, heading]) => {
           const members = guide.cast.filter((m) => m.role === role);
           if (!members.length) return null;

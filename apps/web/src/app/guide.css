@@ -359,6 +359,9 @@
 .guide-body footer .new-note {
   margin-top: 12px;
 }
+.guide-body .guide-missing {
+  margin-top: var(--space-5);
+}
 .guide-again {
   margin-bottom: var(--space-4);
 }
