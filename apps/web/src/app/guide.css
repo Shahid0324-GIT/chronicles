@@ -278,6 +278,59 @@
   color: var(--muted);
 }
 
+/* People sit beside the paragraph that first names them, on alternate sides. */
+.guide-paragraph {
+  display: flow-root;
+}
+.guide-people {
+  float: right;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 150px;
+  margin: 6px 0 12px 24px;
+}
+.guide-paragraph:nth-child(even) > .guide-people {
+  float: left;
+  margin: 6px 24px 12px 0;
+}
+.guide-people figure {
+  text-align: center;
+}
+.guide-people img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid var(--frame-line);
+  border-radius: 16px;
+  box-shadow: 0 14px 30px #0006;
+}
+.guide-people figcaption {
+  margin-top: 6px;
+  font: 600 12px / 1.35 var(--label);
+  color: var(--gold);
+}
+.guide-scene {
+  margin-top: var(--space-6);
+}
+.guide-scene img {
+  width: 100%;
+  height: clamp(130px, 20vw, 230px);
+  object-fit: cover;
+  border: 1px solid var(--frame-line);
+  border-radius: 20px;
+}
+.guide-scene figcaption {
+  margin-top: 6px;
+  text-align: right;
+  font: 11px var(--label);
+  color: var(--muted);
+}
+.guide-scene + section {
+  margin-top: var(--space-4) !important;
+}
+
 .guide-cast {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -367,6 +420,12 @@
 }
 
 @media (max-width: 860px) {
+  .guide-people,
+  .guide-paragraph:nth-child(even) > .guide-people {
+    width: 96px;
+    margin-inline: 14px 0;
+    float: right;
+  }
   .guide-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

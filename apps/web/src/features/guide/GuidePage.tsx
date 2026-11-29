@@ -153,9 +153,9 @@ export default function GuidePage({ id }: { id: string }) {
           </ul>
         </section>
       )}
-      {guide && shown && (
+      {job && guide && shown && (
         <>
-          <GuideBody guide={guide} portraits={job?.pictures.cast ?? {}} />
+          <GuideBody guide={guide} pictures={job.pictures} />
           {job?.state === "ready" && (
             <section className="new-card guide-again">
               <p className="new-note">

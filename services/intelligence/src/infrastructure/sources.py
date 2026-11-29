@@ -155,6 +155,19 @@ class PublicDocumentFetcher:
     async def fetch_rendered(self, url: str) -> FetchedDocument:
         from src.infrastructure.browser_extraction import ControlledBrowserExtractor
 
+        read = self._browser_reader(url)
+        return await ControlledBrowserExtractor(self.max_bytes).extract(url, read)
+
+    async def render_html(self, url: str) -> str:
+        """The page as a sealed browser builds it, under the same crawl rules."""
+        from src.infrastructure.browser_extraction import ControlledBrowserExtractor
+
+        read = self._browser_reader(url)
+        return await ControlledBrowserExtractor(self.max_bytes).markup(url, read)
+
+    def _browser_reader(
+        self, url: str
+    ) -> Callable[[str], Awaitable[tuple[int, dict[str, str], bytes]]]:
         self.policy.validate(url)
         origin = urlsplit(url)[:2]
 
@@ -166,7 +179,7 @@ class PublicDocumentFetcher:
             await self._robots(target)
             return await self._request(target)
 
-        return await ControlledBrowserExtractor(self.max_bytes).extract(url, read)
+        return read
 
     async def discover_mediawiki(self, endpoint: str, query: str, limit: int) -> list[SearchResult]:
         self.policy.validate(endpoint)
@@ -281,6 +294,11 @@ class PublicDocumentFetcher:
             self.delays[host] = min(60.0, max(1.0, float(asked)))
         if not robots.can_fetch(USER_AGENT, url):
             raise SourceRejected("robots_disallowed")
+
+    async def permits(self, url: str) -> None:
+        """Raise unless this address is approved and its site's crawl rules allow it."""
+        self.policy.validate(url)
+        await self._robots(url)
 
     async def _allowed(self, url: str, kind: str) -> tuple[bytes, str]:
         """One approved reply of a content kind. One robots reading covers later ones."""

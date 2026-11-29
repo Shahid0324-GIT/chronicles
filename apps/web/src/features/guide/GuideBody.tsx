@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import {
   LANGUAGE_NAMES,
   type Guide,
   type GuideSource,
-  type Picture,
+  type Pictures,
 } from "@/features/search/model";
 import { Art } from "./Art";
 import { initials, isNarrative } from "./model";
@@ -18,11 +18,12 @@ const CAST = [
 /** The written page: a contents rail beside its sections, cast and sources. */
 export default function GuideBody({
   guide,
-  portraits,
+  pictures,
 }: {
   guide: Guide;
-  portraits: Record<string, Picture>;
+  pictures: Pictures;
 }) {
+  const portraits = pictures.cast;
   const sources = new Map(guide.sources.map((s) => [s.number, s]));
   const pages = [...new Map(guide.sources.map((s) => [s.url, s])).values()];
   const translated = guide.sources.some((s) => s.original);
@@ -51,23 +52,39 @@ export default function GuideBody({
           </p>
         )}
         {written.map((section, index) => (
-          <section
-            key={section.heading}
-            id={`part-${index}`}
-            className={isNarrative(section.heading) ? "guide-thread" : ""}
-          >
-            <h2>{section.heading}</h2>
-            <div className={index === 0 ? "guide-opening" : "guide-text"}>
-              {section.paragraphs.map((p, n) => (
-                <Cited
-                  key={n}
-                  text={p.text}
-                  cites={p.cites}
-                  sources={sources}
-                />
-              ))}
-            </div>
-          </section>
+          <Fragment key={section.heading}>
+            {index > 0 && pictures.scenes[index - 1] && (
+              <figure className="guide-scene">
+                <Art picture={pictures.scenes[index - 1]} />
+                <figcaption>
+                  <a
+                    href={pictures.scenes[index - 1].page}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    Picture: {pictures.scenes[index - 1].credit}
+                  </a>
+                </figcaption>
+              </figure>
+            )}
+            <section
+              id={`part-${index}`}
+              className={isNarrative(section.heading) ? "guide-thread" : ""}
+            >
+              <h2>{section.heading}</h2>
+              <div className={index === 0 ? "guide-opening" : "guide-text"}>
+                {section.paragraphs.map((p, n) => (
+                  <Cited
+                    key={n}
+                    text={p.text}
+                    cites={p.cites}
+                    sources={sources}
+                    people={pictures.inline[`${section.heading}:${n}`]}
+                  />
+                ))}
+              </div>
+            </section>
+          </Fragment>
         ))}
         {missing.length > 0 && (
           <p className="new-note guide-missing">
@@ -168,15 +185,34 @@ function Cited({
   text,
   cites,
   sources,
+  people,
 }: {
   text: string;
   cites: number[];
   sources: Map<number, GuideSource>;
+  people?: Pictures["inline"][string];
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const source = open === null ? undefined : sources.get(open);
   return (
     <div className="guide-paragraph">
+      {people && (
+        <div className="guide-people">
+          {people.map((person) => (
+            <figure key={person.name}>
+              <a
+                href={person.picture.page}
+                rel="noreferrer"
+                target="_blank"
+                title={`Picture: ${person.picture.credit}`}
+              >
+                <Art picture={person.picture} alt={person.name} />
+              </a>
+              <figcaption>{person.name}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       <p>
         {text}{" "}
         {cites.map((number) => (

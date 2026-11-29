@@ -14,7 +14,7 @@ A section the sources say nothing on is shown as not found. It is never filled i
 
 ## Sources
 
-Wikipedia in English, Japanese and Chinese (CC BY-SA), plus up to three pages the reader
+Wikipedia in English, Japanese and Chinese (CC BY-SA), plus up to six pages the reader
 adds. An added page is read only when its robots rules allow it, Fandom and Reddit are
 refused by name, the reader checks its terms, its text is treated as English, and its
 licence is shown as not stated. The app reads ordinary
@@ -26,7 +26,8 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
    refused if it does not name the story.
 2. A model picks up to four related pages from that page's own links, and the Japanese and
    Chinese pages are reached through its language links.
-3. Passages are chosen (a character's list entries and own page; plot sections; the arc's
+3. Passages are chosen (a character's list entries, own page and the episode summaries naming
+   them; plot sections; the arc's
    passages and episode summaries), within a size limit per language that keeps a page
    inside the free allowances.
 4. Japanese and Chinese passages are translated to English, spelling names as the English
@@ -50,6 +51,19 @@ readable whatever is chosen, and a story with no choice yet gets a steady defaul
 own. A story is the same one with or without its subtitle. To change a look, edit
 `library/_guides/<story>.theme.json`.
 
+## Finding more pages
+
+**Find more pages** runs the researcher (`application/researcher.py`): three web searches
+through Groq's built-in search tool on the reader's own Groq key, sending only the story and
+subject names. Only the addresses the search returns are used. Each is screened (sites known
+to refuse automated reading, then the site's robots rules) without reading the page, and the
+reader ticks the ones to use after checking their terms; the app cannot check terms itself.
+
+A chosen page is read as ordinary HTML. If it arrives without text, a sealed headless Chrome
+(Playwright) builds it: its own site only, read requests only, same robots rules. An error
+status, a robots refusal or a bot check ends the attempt; the browser never gets past one.
+No search engine page is automated and no form is filled in or submitted.
+
 ## Pictures
 
 The illustrator (`application/illustration.py`) finds a story's cover, wide banner and
@@ -57,6 +71,9 @@ character portraits on AniList by the story's name, and takes an article's lead 
 from the Wikipedia pages as a fallback. A model only picks which listed work is the story
 when no title matches plainly; a portrait is used only when names clearly match, otherwise
 initials are shown.
+
+Inside a page, each named character is pictured once beside the first paragraph naming
+them, and banners from the story's other seasons or volumes sit between sections.
 
 Pictures are loaded by the browser from the site that hosts them, with a link and credit.
 Nothing is copied, committed or sent to a model, and only picture addresses are saved
@@ -68,6 +85,8 @@ only Wikipedia's lead pictures.
 ## Sources not used
 
 - **Reddit:** its robots rules refuse all automated reading, and its API needs approval.
+- **MyAnimeList and Valnet sites** (Game Rant, Screen Rant, CBR and others): their terms
+  forbid scraping.
 - **Fandom:** its terms forbid automated reading.
 - **Stack Exchange:** its sites refuse crawlers and its API terms have not been checked.
 

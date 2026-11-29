@@ -18,7 +18,14 @@ from src.application.art_director import (
 from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
-from src.application.guide_research import Passage, added_passages, main_page, translate
+from src.application.guide_research import (
+    Passage,
+    added_passages,
+    main_page,
+    mentions_name,
+    select_character,
+    translate,
+)
 from src.application.guide_writer import (
     cast_entries,
     later_passages,
@@ -32,15 +39,18 @@ from src.application.illustration import (
     Work,
     illustrate,
     look,
+    mentions,
     portrait,
 )
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
+from src.application.researcher import Found, research
 from src.application.search_intent import understand
 from src.infrastructure.anilist import AniList
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.guide_service import Guides
-from src.infrastructure.web_pages import WebPages, paragraphs
+from src.infrastructure.web_pages import WebPages, page_text
+from src.infrastructure.web_search import GroqSearch, results_of
 from src.infrastructure.wikipedia import Wikipedia, parse_article
 from src.main import create_app
 
@@ -609,12 +619,14 @@ async def test_added_pages_are_read_for_the_subject_and_refusals_are_noted() -> 
                 language="web",
                 licence="Not stated",
                 revision="",
-                blocks=paragraphs(
-                    "Menu\n"
-                    "Wren Alder once ferried the whole village across the marsh, "
-                    "through a single long night of fog.\n"
-                    "A long paragraph about something else entirely, with no names in it at all."
-                ),
+                blocks=[
+                    Block(
+                        (),
+                        "Wren Alder once ferried the whole village across the marsh, "
+                        "through a single long night of fog.",
+                    ),
+                    Block((), "A long paragraph about something else, with no names in it."),
+                ],
             )
 
     links = ["https://notes.example/wren", "https://refused.example/page"]
@@ -640,7 +652,12 @@ async def test_added_pages_are_read_for_the_subject_and_refusals_are_noted() -> 
 
 @pytest.mark.asyncio
 async def test_refused_sites_are_never_fetched() -> None:
-    for url in ("https://www.reddit.com/r/x", "https://x.fandom.com/wiki/Y"):
+    for url in (
+        "https://www.reddit.com/r/x",
+        "https://x.fandom.com/wiki/Y",
+        "https://myanimelist.net/character/1",
+        "https://gamerant.com/a",
+    ):
         with pytest.raises(SourceRejected, match="refuses"):
             await WebPages().read(url)
 
@@ -651,6 +668,179 @@ def test_added_links_make_a_different_page_and_must_be_secure() -> None:
     assert guide_key(GuideRequest.model_validate(plain_request)) != guide_key(
         GuideRequest.model_validate(with_link)
     )
-    for links in (["http://notes.example/a"], ["https://a.example/1"] * 4):
+    for links in (["http://notes.example/a"], ["https://a.example/1"] * 7):
         with pytest.raises(ValueError):
             GuideRequest.model_validate({**plain_request, "links": links})
+
+
+def test_people_are_pictured_once_where_they_are_first_named() -> None:
+    art = StoryArt(
+        figures=[
+            figure("Wren Alder", 1),
+            figure("Tobin Reed", 2),
+            figure("Mara Reed", 3),
+            figure("All Seer", 4),
+            figure("Pip", 5),
+        ]
+    )
+    shown = mentions(
+        art,
+        [
+            ("A:0", "All of them waited. Pip saw Tobin Reed before the Reed clan did."),
+            ("A:1", "Alder Wren and Tobin left; Mara Reed stayed. Pip slept."),
+        ],
+    )
+    assert [m.name for m in shown["A:0"]] == ["Pip", "Tobin Reed"]
+    assert [m.name for m in shown["A:1"]] == ["Wren Alder", "Mara Reed"]
+    assert "A:0" not in mentions(art, [("A:0", "Reed beds and all the rest.")])
+    assert mentions(art, [("A:0", "Pip ran.")], picture(5)) == {}
+
+
+@pytest.mark.asyncio
+async def test_a_character_also_gets_the_episodes_that_name_them() -> None:
+    season = article(
+        "Lantern Marsh season 1",
+        blocks=[
+            Block(("Episodes", 'Episode 1: "Fog"'), "Wren rows out alone."),
+            Block(("Episodes", 'Episode 2: "Reeds"'), "Tobin cuts reeds for all of them."),
+        ],
+    )
+    found = await select_character(
+        [CAST_PAGE, season], "Lantern Marsh", "Wren Alder", model, lambda _m: None
+    )
+    told = [p.block.text for p in found if p.article is season]
+    assert told == ["Wren rows out alone."]
+    assert not mentions_name("All of them waited for one more.", "All For One")
+    assert mentions_name("He feared All For One.", "All For One")
+
+
+class Searched:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def search(self, query: str) -> list[Found]:
+        self.queries.append(query)
+        pages = [
+            ("Wren Alder", "https://marsh.example/wiki/Wren_Alder"),
+            ("Wren Alder notes", "https://closed.example/wren"),
+            ("Lantern Marsh fans", "https://x.fandom.com/wiki/Wren"),
+            ("Lantern Marsh", "https://en.wikipedia.org/wiki/Lantern_Marsh"),
+            ("Unrelated recipes", "https://soup.example/leek"),
+            ("Wren Alder video", "https://www.youtube.com/watch?v=1"),
+            ("Wren Alder", "http://insecure.example/wren"),
+        ]
+        return [Found(title=title, url=url) for title, url in pages]
+
+
+@pytest.mark.asyncio
+async def test_the_researcher_offers_only_screened_pages() -> None:
+    class Rules:
+        async def refused(self, url: str) -> str:
+            return "its crawl rules refuse automated reading" if "closed" in url else ""
+
+    search = Searched()
+    found = await research(
+        "character", "Lantern Marsh", "Wren Alder", search, Rules(), lambda _m: None
+    )
+    assert len(search.queries) == 3
+    assert [(c.site, c.allowed) for c in found] == [
+        ("marsh.example", True),
+        ("closed.example", False),
+        ("x.fandom.com", False),
+    ]
+    assert "Fandom" in found[2].reason
+
+
+def test_search_addresses_come_from_the_tool_not_the_models_words() -> None:
+    reply = {
+        "choices": [
+            {
+                "message": {
+                    "content": "See https://invented.example/page",
+                    "executed_tools": [
+                        {
+                            "search_results": {
+                                "results": [{"title": "A", "url": "https://a.example"}]
+                            }
+                        },
+                        {"search_results": None},
+                    ],
+                }
+            }
+        ]
+    }
+    assert [f.url for f in results_of(reply)] == ["https://a.example"]
+    with pytest.raises(SourceRejected, match="unreadable"):
+        results_of({})
+
+
+@pytest.mark.asyncio
+async def test_search_needs_a_key_and_reports_a_limit() -> None:
+    with pytest.raises(SourceRejected, match="not_configured"):
+        await GroqSearch(Settings(groq_api_key_1=None)).search("x")
+    limited = GroqSearch(
+        Settings(groq_api_key_1="k", groq_model="m"),
+        httpx.MockTransport(lambda _r: httpx.Response(429)),
+    )
+    with pytest.raises(SourceRejected, match="rate_limited"):
+        await limited.search("x")
+
+
+LINE = "A long paragraph about the marsh that only appears once the page is read in full {}."
+
+
+def page(count: int) -> str:
+    body = "".join(f"<p>{LINE.format(n)}</p>" for n in range(count))
+    return (
+        "<html><head><title>Marsh notes</title></head><body><nav><p>"
+        + LINE.format("menu")
+        + f"</p></nav><article><h2>The ferry</h2>{body}</article></body></html>"
+    )
+
+
+def test_page_text_keeps_paragraphs_apart_and_leaves_menus_out() -> None:
+    title, blocks = page_text(page(3))
+    assert title == "Marsh notes"
+    assert [b.text for b in blocks] == [LINE.format(n) for n in range(3)]
+    assert blocks[0].path == ("The ferry",)
+
+
+@pytest.mark.asyncio
+async def test_the_browser_is_used_only_for_pages_that_arrive_empty() -> None:
+    class Fetcher:
+        def __init__(self, served: int | str, address: str = "") -> None:
+            self.served, self.address, self.rendered = served, address, 0
+
+        async def get_html(self, url: str) -> tuple[str, str]:
+            if isinstance(self.served, str):
+                raise SourceRejected(self.served)
+            return page(self.served), self.address or url
+
+        async def render_html(self, url: str) -> str:
+            self.rendered += 1
+            return page(4)
+
+    async def read(fetcher: Fetcher) -> Article:
+        return await WebPages(fetcher).read("https://marsh.example/a")  # type: ignore[arg-type]
+
+    empty = Fetcher(0)
+    assert (len((await read(empty)).blocks), empty.rendered) == (4, 1)
+    full = Fetcher(5)
+    assert (len((await read(full)).blocks), full.rendered) == (5, 0)
+    for failure in ("robots_disallowed", "source_response_rejected", "source_access_challenge"):
+        blocked = Fetcher(failure)
+        with pytest.raises(SourceRejected, match=failure):
+            await read(blocked)
+        assert blocked.rendered == 0
+    moved = Fetcher(5, "https://x.fandom.com/wiki/Y")
+    with pytest.raises(SourceRejected, match="refuses"):
+        await read(moved)
+
+
+@pytest.mark.asyncio
+async def test_finding_pages_needs_the_local_header(tmp_path: Path) -> None:
+    app = create_app(Settings(story_library_path=str(tmp_path)))
+    app.state.guides = Guides(tmp_path, Maker(), Searched())
+    wanted = {"kind": "summary", "story": "Lantern Marsh"}
+    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
+        assert (await client.post("/api/guides/research", json=wanted)).status_code == 403

@@ -103,6 +103,20 @@
   border-left-width: 4px;
 }
 
+.new-story[data-shape="sharp"] :is(.guide-people img, .guide-scene img) {
+  border: 2px solid var(--gold);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 var(--chronicle-branch);
+}
+.new-story[data-shape="ornate"] .guide-people img {
+  border: 5px double var(--gold);
+  border-radius: 999px 999px 8px 8px;
+}
+.new-story[data-shape="ornate"] .guide-scene img {
+  border: 5px double var(--gold);
+  border-radius: 6px;
+}
+
 /* Backgrounds. "aurora" is the glow in guide.css. */
 .search-home > .chronicle-atmosphere {
   position: fixed;
@@ -245,4 +259,9 @@
     width: 44px;
     font-size: 32px;
   }
+}
+
+.guide-thread .guide-paragraph:nth-child(even) > .guide-people {
+  float: right;
+  margin: 6px 0 12px 24px;
 }

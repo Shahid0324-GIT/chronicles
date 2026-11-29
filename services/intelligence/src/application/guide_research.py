@@ -27,9 +27,14 @@ from src.application.research_contracts import StructuredModel
 Report = Callable[[str], None]
 # Source characters read per language, which bounds the free model calls a guide costs.
 # A plot is cut from its end, so each limit has to hold a whole long plot section.
-BUDGET = {"en": 24_000, "ja": 12_000, "zh": 10_000, ADDED: 12_000}
+BUDGET = {"en": 40_000, "ja": 12_000, "zh": 10_000, ADDED: 18_000}
 BATCH = 2_200
 PAGES = 4
+# A character's story is spread over season and episode pages, so more are read.
+CHARACTER_PAGES = 7
+# Words of a name that are too ordinary to find that person by.
+ORDINARY = {"the", "all", "for", "one", "old", "man", "young", "great", "king", "lord"}
+ORDINARY |= {"lady", "captain", "doctor", "master", "sir", "queen", "first", "black"}
 CANDIDATES = 90
 LABELS = 600
 PLOT = ("premise", "plot", "synopsis", "story", "あらすじ", "ストーリー", "物語", "故事", "劇情")
@@ -128,15 +133,17 @@ async def related_pages(
     ][:CANDIDATES]
     purpose = {
         "summary": "its list of characters and the pages that summarise its plot",
-        "character": f"the character {subject}: their own page and the list of characters",
+        "character": f"the character {subject}: their own page, the list of characters, "
+        "and the season or episode-list pages that tell what happens to them",
         "arc": f"the arc '{subject}': season, episode-list or plot pages that cover it",
     }[kind]
+    limit = CHARACTER_PAGES if kind == "character" else PAGES
     chosen = await choose(
-        f"Pick up to {PAGES} Wikipedia pages about the story '{story}' needed for {purpose}. "
+        f"Pick up to {limit} Wikipedia pages about the story '{story}' needed for {purpose}. "
         "Leave out games, music, merchandise and pages about other stories.",
         [title for title, _text in candidates],
         infer,
-        PAGES,
+        limit,
     )
     found = [main]
 
@@ -204,6 +211,14 @@ def _within_budget(passages: list[Passage], say: Report) -> list[Passage]:
     return kept
 
 
+def mentions_name(text: str, subject: str) -> bool:
+    """Whether a passage names this person, by their full name or a telling part."""
+    words = re.findall(r"\w+", subject.casefold())
+    telling = [w for w in words if len(w) >= 3 and w not in ORDINARY]
+    found = set(re.findall(r"\w+", text.casefold()))
+    return plain(subject) in plain(text) or any(w in found for w in telling)
+
+
 async def select_character(
     pages: list[Article], story: str, subject: str, infer: Infer, say: Report
 ) -> list[Passage]:
@@ -239,6 +254,16 @@ async def select_character(
     entries += [Passage(a, b) for a in own for b in a.blocks if (a.url, b) not in taken]
     if not entries:
         raise ValueError(f"Wikipedia has no entry for '{subject}' on the pages that were read")
+    # Then every episode summary that names them, which tells what they actually do.
+    taken = {(p.article.url, p.block) for p in entries}
+    entries += [
+        Passage(a, b)
+        for a in pages
+        for b in a.blocks
+        if (a.url, b) not in taken
+        and any("Episode" in part for part in b.path)
+        and mentions_name(b.text, subject)
+    ]
     return _within_budget(entries, say)
 
 
@@ -306,7 +331,6 @@ async def added_passages(
     reader: PageReader, links: list[str], kind: Kind, subject: str, say: Report
 ) -> tuple[list[Passage], list[str]]:
     """Paragraphs from the reader's own pages; for a character, those naming them."""
-    wanted = [plain(w) for w in subject.split() if len(plain(w)) > 2] or [plain(subject)]
     found: list[Passage] = []
     notes: list[str] = []
     for link in links:
@@ -320,7 +344,7 @@ async def added_passages(
         used = [
             Passage(article, block)
             for block in article.blocks
-            if kind != "character" or any(w in plain(block.text) for w in wanted)
+            if kind != "character" or mentions_name(block.text, subject)
         ]
         if not used:
             notes.append(f"Nothing about {subject} was found on {link}")

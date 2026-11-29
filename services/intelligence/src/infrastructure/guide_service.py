@@ -9,7 +9,7 @@ from src.application.art_director import (
     direct,
     fallback_direction,
 )
-from src.application.guide import Guide
+from src.application.guide import Guide, Kind
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import (
     GuideJob,
@@ -20,10 +20,13 @@ from src.application.guide_jobs import (
 )
 from src.application.guide_research import short_title
 from src.application.illustration import Look, StoryArt, illustrate, look
+from src.application.researcher import Candidate, WebSearch, research
 from src.application.search_intent import Intent, understand
 from src.infrastructure.anilist import AniList
+from src.infrastructure.config.settings import Settings
 from src.infrastructure.story_pipeline import model_calls
 from src.infrastructure.web_pages import WebPages
+from src.infrastructure.web_search import GroqSearch, RobotsPermission
 from src.infrastructure.wikipedia import Wikipedia
 
 GUIDE_RULES = """You help build a reference page about a fictional story that a person will
@@ -107,6 +110,11 @@ class GuideFiles:
             short_title(story),
             guide.subject if guide else "",
             [m.name for m in guide.cast] if guide else [],
+            [
+                (f"{section.heading}:{number}", paragraph.text)
+                for section in (guide.sections if guide else [])
+                for number, paragraph in enumerate(section.paragraphs)
+            ],
         )
 
     def colours(self, story: str) -> dict[str, str]:
@@ -155,10 +163,19 @@ class WikipediaGuideMaker:
 
 
 class Guides:
-    def __init__(self, root: Path, maker: GuideMaker | None = None) -> None:
+    def __init__(
+        self, root: Path, maker: GuideMaker | None = None, search: WebSearch | None = None
+    ) -> None:
+        self.search = search or GroqSearch(Settings())
         self.files = GuideFiles(root)
         self.cache = self.files.folder / "cache"
         self.jobs = GuideJobs(self.files, maker or WikipediaGuideMaker(self.cache))
+
+    async def research(self, kind: Kind, story: str, subject: str) -> list[Candidate]:
+        """More pages the reader could add; only the two names are sent to search."""
+        return await research(
+            kind, story, subject, self.search, RobotsPermission(), lambda _message: None
+        )
 
     async def understand(self, query: str) -> Intent:
         # One attempt: the reader is waiting, and can choose by hand if it fails.

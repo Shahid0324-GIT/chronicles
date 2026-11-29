@@ -13,6 +13,19 @@ REFUSED = {
     "fandom.com": "Fandom's terms forbid automated reading (checked 2026-11-27)",
     "reddit.com": "Reddit's rules refuse automated reading (checked 2026-11-29)",
     "redd.it": "Reddit's rules refuse automated reading (checked 2026-11-29)",
+    "myanimelist.net": "MyAnimeList's terms forbid scraping (checked 2026-11-29)",
+    **{
+        site: "its owner's terms forbid scraping (Valnet, checked 2026-11-29)"
+        for site in (
+            "gamerant.com",
+            "screenrant.com",
+            "cbr.com",
+            "thegamer.com",
+            "collider.com",
+            "dualshockers.com",
+            "movieweb.com",
+        )
+    },
 }
 
 

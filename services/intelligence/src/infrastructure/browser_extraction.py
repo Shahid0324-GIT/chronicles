@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 from playwright.async_api import Route, async_playwright
+from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from src.application.research import FetchedDocument, SourceRejected
 from src.infrastructure.document_structure import html_document
@@ -17,6 +18,13 @@ class ControlledBrowserExtractor:
         self.max_bytes, self.timeout, self.max_requests = max_bytes, timeout, max_requests
 
     async def extract(self, url: str, read: ResourceReader) -> FetchedDocument:
+        document = html_document(await self.markup(url, read), url, rendered=True)
+        if len(document.text) < 30:
+            raise SourceRejected("source_has_no_usable_text")
+        return document
+
+    async def markup(self, url: str, read: ResourceReader) -> str:
+        """The page as the browser built it."""
         origin = urlsplit(url)[:2]
         failures: list[str] = []
         requests = 0
@@ -94,7 +102,11 @@ class ControlledBrowserExtractor:
                 await page.wait_for_function(
                     "document.body && document.body.innerText.trim().length >= 30", timeout=10000
                 )
-                await page.wait_for_load_state("networkidle", timeout=10000)
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=10000)
+                except PlaywrightTimeout:
+                    # Reading is deliberately slow, so take what has been built by now.
+                    pass
                 markup = await page.evaluate(
                     "maximum => document.documentElement.outerHTML.slice(0, maximum + 1)",
                     self.max_bytes,
@@ -103,10 +115,7 @@ class ControlledBrowserExtractor:
                     raise SourceRejected(failures[0])
                 if len(markup.encode("utf-8")) > self.max_bytes:
                     raise SourceRejected("source_browser_document_too_large")
-                document = html_document(markup, url, rendered=True)
-                if len(document.text) < 30:
-                    raise SourceRejected("source_has_no_usable_text")
-                return document
+                return str(markup)
             except SourceRejected:
                 raise
             except Exception:

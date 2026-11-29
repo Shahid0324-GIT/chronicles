@@ -16,7 +16,8 @@ import {
 import { storyThemeStyle } from "@/features/theme/story-theme";
 import {
   KIND_LABELS,
-  addedLinks,
+  chosenLinks,
+  MAX_LINKS,
   STATE_LABELS,
   SUBJECT_LABELS,
   call,
@@ -26,6 +27,7 @@ import {
   type Intent,
   type Kind,
 } from "./model";
+import FindPages from "./FindPages";
 
 /** Type what you want to know, check how it was read, then have it written. */
 export default function SearchHome({ initial }: { initial?: Intent }) {
@@ -34,6 +36,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
     [intent, setIntent] = useState<Intent | null>(initial ?? null),
     [link, setLink] = useState(""),
     [extra, setExtra] = useState(""),
+    [ticked, setTicked] = useState<string[]>([]),
     [approved, setApproved] = useState(false),
     [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
@@ -57,6 +60,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
     setBusy("Working out what you mean");
     setError("");
     setIntent(null);
+    setTicked([]);
     try {
       setIntent(await call<Intent>("/understand", { query: query.trim() }));
     } catch (problem) {
@@ -84,7 +88,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
         subject: intent.kind === "summary" ? "" : intent.subject.trim(),
         wikipedia_title: intent.wikipedia_title,
         link: link.trim(),
-        links: addedLinks(extra) ?? [],
+        links: chosenLinks(extra, ticked) ?? [],
         approved,
       });
       router.push(`/guide/${job.key}`);
@@ -223,10 +227,16 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   </p>
                 )}
               </details>
+              <FindPages
+                key={`${kind}/${intent.story}/${intent.subject}`}
+                intent={intent}
+                ticked={ticked}
+                onTick={setTicked}
+              />
               <details>
-                <summary>Add other pages to read</summary>
+                <summary>Add pages of your own</summary>
                 <label>
-                  Up to three links, one per line
+                  Links, one per line
                   <textarea
                     rows={3}
                     value={extra}
@@ -239,12 +249,13 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   use. Pages whose rules refuse it are skipped, including Reddit
                   and Fandom. Their text is sent to the same cloud models.
                 </p>
-                {addedLinks(extra) === null && (
-                  <p className="new-note" role="alert">
-                    Use at most three links that start with https://.
-                  </p>
-                )}
               </details>
+              {chosenLinks(extra, ticked) === null && (
+                <p className="new-note" role="alert">
+                  Use at most {MAX_LINKS} pages in all, as links that start with
+                  https://.
+                </p>
+              )}
               <label className="new-consent">
                 <input
                   type="checkbox"
@@ -264,7 +275,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   !!busy ||
                   !canBuild(intent) ||
                   !isWikipediaPage(link.trim()) ||
-                  addedLinks(extra) === null
+                  chosenLinks(extra, ticked) === null
                 }
                 onClick={() => void create()}
               >

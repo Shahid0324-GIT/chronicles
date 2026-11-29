@@ -39,6 +39,8 @@ class StoryArt(StructuredModel):
     banner: Picture | None = None
     colour: str = Field(default="", pattern=r"^(#[0-9a-fA-F]{6})?$")
     genres: list[str] = Field(default_factory=list, max_length=20)
+    # Wide artwork from the story's other seasons and volumes, for between sections.
+    scenes: list[Picture] = Field(default_factory=list, max_length=8)
     figures: list[Figure] = Field(default_factory=list, max_length=200)
 
 
@@ -49,6 +51,13 @@ class Illustrated(StructuredModel):
     picture: Picture
 
 
+class Mention(StructuredModel):
+    """Someone named in a paragraph, pictured beside it."""
+
+    name: str
+    picture: Picture
+
+
 class Look(StructuredModel):
     """The pictures one page shows."""
 
@@ -56,6 +65,9 @@ class Look(StructuredModel):
     banner: Picture | None = None
     subject: Picture | None = None
     cast: dict[str, Picture] = Field(default_factory=dict)
+    scenes: list[Picture] = Field(default_factory=list)
+    # Keyed "<section heading>:<paragraph number>".
+    inline: dict[str, list[Mention]] = Field(default_factory=dict)
 
 
 class Work(StructuredModel):
@@ -135,7 +147,16 @@ async def illustrate(story: str, gallery: Gallery, infer: Infer, say: Report) ->
     say(f"  found a cover and {len(figures)} portraits")
     # A sequel or spin-off often carries the wide banner the first work lacks.
     banner = work.banner or next((w.banner for w in works if w.banner), None)
+    # Only works that carry the story's name, so no other story's art slips in.
+    scenes = [
+        w.banner
+        for w in works
+        if w.banner
+        and w.banner != banner
+        and any(_plain(story) in _plain(title) for title in w.titles)
+    ]
     return StoryArt(
+        scenes=scenes[:8],
         cover=work.cover,
         banner=banner,
         colour=work.colour,
@@ -173,12 +194,65 @@ def portrait(art: StoryArt, name: str) -> Picture | None:
     return None
 
 
+# Words that are also names, but name nobody on their own.
+COMMON = {"the", "all", "old", "man", "young", "new", "one", "lord", "lady", "king", "queen"}
+COMMON |= {"sir", "doctor", "captain", "master", "big", "great", "little", "first", "black"}
+
+
+def _spoken(art: StoryArt) -> list[tuple[Figure, list[str]]]:
+    """Each figure with the ways a sentence would name them, and them alone."""
+    heads = [figure.names[0].split() for figure in art.figures]
+    shared: dict[str, int] = {}
+    for words in heads:
+        for word in set(words):
+            shared[word] = shared.get(word, 0) + 1
+    named = []
+    for figure, words in zip(art.figures, heads, strict=True):
+        ways = {" ".join(words), " ".join(reversed(words))} if len(words) > 1 else set()
+        ways |= {
+            word
+            for word in words
+            if len(word) >= (3 if len(words) == 1 else 4)
+            and shared[word] == 1
+            and word.casefold() not in COMMON
+        }
+        named.append((figure, sorted(ways, key=len, reverse=True)))
+    return named
+
+
+def mentions(
+    art: StoryArt, paragraphs: list[tuple[str, str]], skip: Picture | None = None
+) -> dict[str, list[Mention]]:
+    """Each person pictured once, beside the first paragraph that names them."""
+    waiting = [(f, ways) for f, ways in _spoken(art) if ways and f.picture != skip]
+    found: dict[str, list[Mention]] = {}
+    total = 0
+    for key, text in paragraphs:
+        here = []
+        for figure, ways in waiting:
+            places = [
+                match.start()
+                for way in ways
+                if (match := re.search(rf"(?<!\w){re.escape(way)}(?!\w)", text))
+            ]
+            if places:
+                here.append((min(places), figure, ways))
+        chosen = sorted(here, key=lambda h: h[0])[:2]
+        if chosen and total < 14:
+            found[key] = [Mention(name=f.names[0], picture=f.picture) for _at, f, _w in chosen]
+            total += len(chosen)
+            taken = [f for _at, f, _w in chosen]
+            waiting = [(f, ways) for f, ways in waiting if f not in taken]
+    return found
+
+
 def look(
     art: StoryArt | None,
     pictures: list[Illustrated],
     story: str,
     subject: str,
     cast: list[str],
+    paragraphs: list[tuple[str, str]] | None = None,
 ) -> Look:
     """What a page shows: AniList's pictures first, then the articles' own."""
     own = {_plain(p.title): p.picture for p in pictures}
@@ -204,4 +278,7 @@ def look(
         found = portrait(art, name) if art else None
         if found:
             shown.cast[name] = found
+    if art:
+        shown.scenes = art.scenes
+        shown.inline = mentions(art, paragraphs or [], shown.subject)
     return shown

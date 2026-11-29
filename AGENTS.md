@@ -140,8 +140,11 @@ separate choice. Keep the local-header check on every write and the page-review 
 
 The home page is search (`application/search_intent.py`, `guide_*.py`, `docs/search-and-guides.md`).
 A whole story is never built. Guides read English, Japanese and Chinese Wikipedia article
-pages and up to three pages the reader adds (robots allowed; Fandom and Reddit refused), after
+pages and up to six pages the reader adds (robots allowed; Fandom and Reddit refused), after
 the reader approves, and keep every paragraph tied to a source, with the original beside any
 translation. Missing sections say so. The illustrator shows pictures from their hosts (AniList,
 Wikimedia) with credit, never copying them or sending them to a model; the art director picks
-each story's design from fixed choices. No story-specific code.
+each story's design from fixed choices. The researcher finds pages through Groq's built-in
+search and only screens them; the reader chooses. Playwright only renders an allowed page that
+arrived empty: never to search, fill forms, or get past an error, robots rule or bot check.
+No story-specific code.

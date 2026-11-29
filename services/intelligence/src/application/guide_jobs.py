@@ -31,7 +31,7 @@ class GuideRequest(StructuredModel):
     link: str = Field(default="", pattern=r"^(https://(en|ja|zh)\.wikipedia\.org/wiki/\S+)?$")
     # Other pages the reader chose, having checked that their terms allow it.
     links: list[Annotated[str, Field(pattern=r"^https://\S+$", max_length=1000)]] = Field(
-        default_factory=list, max_length=3
+        default_factory=list, max_length=6
     )
     # The reader agreed to reading Wikipedia and sending its text to the cloud models.
     approved: bool

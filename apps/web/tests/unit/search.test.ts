@@ -8,6 +8,7 @@ import {
 } from "@/features/guide/model";
 import {
   canBuild,
+  chosenLinks,
   type GuideJob,
   guidePath,
   isWikipediaPage,
@@ -91,5 +92,18 @@ describe("search requests", () => {
     expect(isWikipediaPage("https://ja.wikipedia.org/wiki/Lamp")).toBe(true);
     expect(isWikipediaPage("https://de.wikipedia.org/wiki/Lamp")).toBe(false);
     expect(isWikipediaPage("https://wiki.example.org/wiki/Lamp")).toBe(false);
+  });
+});
+
+describe("added pages", () => {
+  it("joins ticked and typed pages up to the limit", () => {
+    const ticked = ["https://a.example/1"];
+    expect(
+      chosenLinks("https://b.example/2\nhttps://a.example/1", ticked),
+    ).toEqual(["https://a.example/1", "https://b.example/2"]);
+    expect(chosenLinks("not a link", ticked)).toBeNull();
+    const many = [1, 2, 3, 4, 5, 6].map((n) => `https://a.example/${n}`);
+    expect(chosenLinks("", many)).toHaveLength(6);
+    expect(chosenLinks("https://b.example/7", many)).toBeNull();
   });
 });

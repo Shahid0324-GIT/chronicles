@@ -5,7 +5,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import Field
 
+from src.application.guide import Kind
 from src.application.guide_jobs import KEY, GuideJob, GuideRequest
+from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, StructuredModel
 from src.application.story_jobs import JobError
 from src.infrastructure.guide_service import Guides
@@ -17,6 +19,12 @@ Key = Annotated[str, Path(pattern=KEY, max_length=90)]
 
 class Query(StructuredModel):
     query: str = Field(min_length=2, max_length=300)
+
+
+class Wanted(StructuredModel):
+    kind: Kind
+    story: str = Field(min_length=2, max_length=180)
+    subject: str = Field(default="", max_length=120)
 
 
 def guides(request: Request) -> Guides:
@@ -50,6 +58,15 @@ async def understand(search: Query, service: Service) -> dict[str, Any]:
     except InferenceFailure as error:
         raise HTTPException(503, f"The search could not be read now ({error.code})") from None
     return intent.model_dump()
+
+
+@router.post("/research", dependencies=[Local])
+async def find_pages(wanted: Wanted, service: Service) -> dict[str, Any]:
+    try:
+        found = await service.research(wanted.kind, wanted.story, wanted.subject)
+    except SourceRejected as error:
+        raise HTTPException(503, f"The search is not available now ({error})") from None
+    return {"pages": [page.model_dump() for page in found]}
 
 
 @router.get("")

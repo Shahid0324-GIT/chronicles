@@ -19,6 +19,10 @@ export interface Pictures {
   banner: Picture | null;
   subject: Picture | null;
   cast: Record<string, Picture>;
+  /** Wide artwork to set between sections. */
+  scenes: Picture[];
+  /** People named in a paragraph, keyed "<section heading>:<number>". */
+  inline: Record<string, { name: string; picture: Picture }[]>;
 }
 /** A story's colours and type, plus the art director's layout choices. */
 export type Design = StoryTheme & {
@@ -96,6 +100,25 @@ export function canBuild(intent: Intent) {
 export const isWikipediaPage = (link: string) =>
   link === "" || /^https:\/\/(en|ja|zh)\.wikipedia\.org\/wiki\/\S+$/.test(link);
 
+export const MAX_LINKS = 6;
+
+/** A page the researcher found, with whether its site allows reading it. */
+export interface Candidate {
+  title: string;
+  url: string;
+  site: string;
+  allowed: boolean;
+  reason: string;
+}
+
+/** The typed and ticked pages together, or null when they cannot be used. */
+export function chosenLinks(typed: string, ticked: string[]) {
+  const own = addedLinks(typed);
+  if (own === null) return null;
+  const links = [...new Set([...ticked, ...own])];
+  return links.length <= MAX_LINKS ? links : null;
+}
+
 /** The extra pages typed one per line, or null when a line cannot be used. */
 export function addedLinks(text: string) {
   const links = text
@@ -103,7 +126,7 @@ export function addedLinks(text: string) {
     .map((line) => line.trim())
     .filter(Boolean);
   const usable = links.every((link) => /^https:\/\/\S+$/.test(link));
-  return usable && links.length <= 3 ? links : null;
+  return usable && links.length <= MAX_LINKS ? links : null;
 }
 
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -112,8 +135,12 @@ const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function guidePath(parts: string[], method: "GET" | "POST") {
   const [first, second] = parts;
   if (!parts.length) return "/api/guides";
-  if (method === "POST" && parts.length === 1 && first === "understand")
-    return "/api/guides/understand";
+  if (
+    method === "POST" &&
+    parts.length === 1 &&
+    (first === "understand" || first === "research")
+  )
+    return `/api/guides/${first}`;
   if (!KEY.test(first ?? "")) return null;
   if (method === "GET" && parts.length === 1) return `/api/guides/${first}`;
   if (method === "POST" && parts.length === 2 && second === "resume")
