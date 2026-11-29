@@ -237,9 +237,9 @@ async def write_sections(
     sections: list[GuideSection] = []
     for key, heading, covers in OUTLINES[kind]:
         written: list[GuideParagraph] = []
-        if key == "status" and not placed[key]:
-            # The latest events show where a character stands.
-            placed[key] = placed.get("arcs", [])[-2:]
+        if key == "status" and placed.get("arcs"):
+            # The latest events show where a character stands; general passages do not.
+            placed[key] = placed["arcs"][-2:]
         chosen = one_telling(placed[key]) if (kind, key) in NARRATIVES else placed[key]
         if (kind, key) == ("summary", "story"):
             # Another language may carry the story further than the fullest one does.
