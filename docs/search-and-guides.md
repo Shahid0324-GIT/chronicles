@@ -33,7 +33,10 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 4. Japanese and Chinese passages are translated to English, spelling names as the English
    pages do. A reply much shorter than its original is dropped.
 5. Passages are sorted into sections, each section is written from its own passages, and
-   a second call removes sentences it cannot find support for, after one rewrite.
+   its sentences are checked (`application/guide_check.py`), with one rewrite when any
+   fail. Every sentence gets its own verdict. A doubted sentence is removed only if a
+   second call cannot copy words stating it that code finds in a passage, with the same
+   figures and the same people in the same order.
 
 Events are told from the one language that tells them most fully, so a story is not told
 once per language; a summary adds later events from another language when that one stops
@@ -106,8 +109,10 @@ Writes need the `X-Chronicles-Local` header.
 
 - Wikipedia is much thinner than a fan wiki. Later arcs and minor characters get little.
 - Machine translation can be wrong, especially about who did what.
-- The check that removes sentences can miss errors and can remove true statements; the
-  notes at the foot of a page list what was removed.
+- The check can miss errors and can remove true statements; the notes at the foot of a
+  page list what was removed. On a hand-labelled sample from one character page (44 true
+  and 22 false judgements, one model) it removed 4 true ones and caught 17 false ones;
+  the earlier single question removed 25 and caught 19. The sample is small.
 - There is no chapter-by-chapter spoiler limit, only a warning before the page is shown.
 - Story names that Wikipedia titles differently may need the page link pasted.
 - Wikimedia asks automated readers to give a contact address in their identification;

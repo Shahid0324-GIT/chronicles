@@ -15,8 +15,9 @@ from src.application.art_director import (
     direct,
     fallback_direction,
 )
-from src.application.guide import Article, Block, Guide, GuideSource
+from src.application.guide import Article, Block, Guide, GuideParagraph, GuideSource
 from src.application.guide_builder import build_guide
+from src.application.guide_check import proven, supported
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
 from src.application.guide_research import (
     Passage,
@@ -181,9 +182,13 @@ async def model(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
                 ]
             }
         )
-    if name == "Doubts":
+    if name == "Verdicts":
         assert task == "verification"
-        return schema.model_validate({"sentences": [2]})
+        return schema.model_validate(
+            {"verdicts": [{"number": 1, "supported": True}, {"number": 2, "supported": False}]}
+        )
+    if name == "Proofs":
+        return schema.model_validate({"proofs": [{"number": 2, "quote": ""}]})
     if name == "CastDraft":
         numbers = list(data_of(prompt))
         return schema.model_validate(
@@ -888,3 +893,90 @@ async def test_episodes_are_told_apart_and_never_become_the_latest_status() -> N
     assert "Moments from the episodes" in [s.heading for s in sections]
     bare, _notes = await write_sections("Wren", "character", sources[:2], writer, lambda _m: None)
     assert "Moments from the episodes" not in [s.heading for s in bare]
+
+
+MARSH = "In Chapter 2, Wren rows across the marsh at night and finds the missing lamp."
+
+
+def passage(number: int, text: str) -> GuideSource:
+    return GuideSource(
+        number=number,
+        title="Lantern Marsh",
+        url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+        language="en",
+        text=text,
+    )
+
+
+def checker(quotes: dict[int, str]) -> Any:
+    """A first reader that doubts everything, then offers these quotes."""
+    asked: list[str] = []
+
+    async def infer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        asked.append(schema.__name__)
+        if schema.__name__ == "Verdicts":
+            numbers = data_of(prompt)["sentences"]
+            return schema.model_validate(
+                {"verdicts": [{"number": int(n), "supported": False} for n in numbers]}
+            )
+        return schema.model_validate(
+            {"proofs": [{"number": n, "quote": q} for n, q in quotes.items()]}
+        )
+
+    infer.asked = asked  # type: ignore[attr-defined]
+    return infer
+
+
+@pytest.mark.asyncio
+async def test_a_sentence_proven_by_real_words_survives_a_wrong_verdict() -> None:
+    sources = [passage(1, "Nothing here."), passage(2, MARSH)]
+    draft = GuideParagraph(text="Wren rows across the marsh and finds the lamp.", cites=[1])
+    infer = checker({1: "Wren rows across the marsh at night and finds the missing lamp"})
+    kept, removed = await supported([draft], sources, infer)
+    assert ([p.text for p in kept], removed) == ([draft.text], [])
+    # The passage that proves it is cited from then on.
+    assert kept[0].cites == [1, 2]
+    assert infer.asked == ["Verdicts", "Proofs"]
+
+
+@pytest.mark.asyncio
+async def test_invented_unrelated_or_short_quotes_prove_nothing() -> None:
+    sources = [passage(1, MARSH)]
+    claim = "Tobin burns the village granary to the ground before dawn."
+    for quote in (
+        "Tobin burns the village granary to the ground before dawn",
+        "Wren rows across the marsh at night and finds the missing lamp",
+        "the missing lamp",
+        "",
+    ):
+        draft = GuideParagraph(text=claim, cites=[1])
+        kept, removed = await supported([draft], sources, checker({1: quote}))
+        assert (kept, removed) == ([], [claim]), quote
+    wrong_figure = "In Chapter 7, Wren rows across the marsh and finds the missing lamp."
+    quote = "Wren rows across the marsh at night and finds the missing lamp"
+    assert proven(wrong_figure, quote, sources) is None
+    assert proven(wrong_figure.replace("7", "2"), quote, sources) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_draft_with_no_doubts_is_checked_once() -> None:
+    async def agree(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        assert schema.__name__ == "Verdicts"
+        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+
+    draft = GuideParagraph(text="Wren rows. She waits.", cites=[1])
+    kept, removed = await supported([draft], [passage(1, MARSH)], agree)
+    assert (kept[0].text, removed) == ("Wren rows. She waits.", [])
+
+
+def test_a_quote_about_swapped_people_proves_nothing() -> None:
+    sources = [passage(1, "Rem questions Subaru, saying that Emilia cannot trust a stranger.")]
+    quote = "Rem questions Subaru, saying that Emilia cannot trust a stranger"
+    assert proven("Rem questions Subaru about a stranger Emilia cannot trust.", quote, sources)
+    for claim in (
+        "Emilia questions Subaru, saying that she cannot trust a stranger.",
+        "Subaru questions Rem, saying that Emilia cannot trust a stranger.",
+    ):
+        assert proven(claim, quote, sources) is None, claim
+    # A sentence that opens with a pronoun names nobody to compare.
+    assert proven("She cannot trust a stranger, as questions show.", quote, sources) == 1

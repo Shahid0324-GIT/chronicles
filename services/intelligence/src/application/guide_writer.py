@@ -1,17 +1,16 @@
 """Write a guide's sections from numbered English sources, then check each one.
 
 Passages are first sorted into sections, so each section is written from its own
-material. A second model call points at sentences their sources do not support, and
-those are removed and noted. It can be wrong in both directions.
+material. `guide_check` removes sentences the passages do not support, and notes them.
 """
 
 import json
-import re
 from typing import Literal
 
 from pydantic import Field
 
 from src.application.guide import CastMember, GuideParagraph, GuideSection, GuideSource, Kind
+from src.application.guide_check import listing, supported
 from src.application.guide_research import CAST, Passage, Report, choose, plain
 from src.application.knowledge_presentation import Infer
 from src.application.research_contracts import StructuredModel
@@ -78,10 +77,6 @@ class SectionDraft(StructuredModel):
     paragraphs: list[DraftParagraph] = Field(default_factory=list, max_length=12)
 
 
-class Doubts(StructuredModel):
-    sentences: list[int] = Field(default_factory=list, max_length=80)
-
-
 class DraftMember(StructuredModel):
     number: int
     name: str = Field(max_length=100)
@@ -91,23 +86,6 @@ class DraftMember(StructuredModel):
 
 class CastDraft(StructuredModel):
     members: list[DraftMember] = Field(default_factory=list, max_length=60)
-
-
-def sentences(text: str) -> list[str]:
-    parts: list[str] = []
-    # A sentence ends at its punctuation, or at a quote closing just after it.
-    ending = r"(?:(?<=[.!?])|(?<=[.!?][\"\u201d])) +(?=[A-Z\"\u201c])"
-    for part in re.split(ending, text.strip()):
-        # An initial or a title before a name does not end a sentence.
-        if parts and re.search(r"\b(?:[A-Z]|Mr|Mrs|Ms|Dr|St|Sir|Lt|Capt)\.$", parts[-1]):
-            parts[-1] += " " + part
-        elif part:
-            parts.append(part)
-    return parts
-
-
-def _listing(sources: list[GuideSource], limit: int = 8000) -> dict[str, str]:
-    return {str(s.number): f"[{s.heading[:100]}] {s.text[:limit]}" for s in sources}
 
 
 async def sort_sources(
@@ -129,7 +107,7 @@ async def sort_sources(
                 "Put a passage in every section it has material for, or in none. Sections: "
                 + "; ".join(f'"{key}" = {covers}' for key, _heading, covers in outline)
                 + '.\nReturn only JSON: {"sections":[{"key":"","numbers":[1]}]}\n'
-                + json.dumps(_listing(batch, 500), ensure_ascii=False),
+                + json.dumps(listing(batch, 500), ensure_ascii=False),
                 Sorting,
                 "presentation",
             )
@@ -165,7 +143,7 @@ async def later_passages(
         return []
     chosen = await choose(
         f"A page about {about} tells events in order and stops with these passages: "
-        + json.dumps(_listing(told[-2:], 900), ensure_ascii=False)
+        + json.dumps(listing(told[-2:], 900), ensure_ascii=False)
         + " From the numbered passages below, pick only those about events that happen "
         "after that point. Pick none that retell earlier events.",
         [f"[{s.heading[:100]}] {s.text[:500]}" for s in others],
@@ -187,46 +165,6 @@ def _windows(sources: list[GuideSource]) -> list[list[GuideSource]]:
     return windows
 
 
-async def _supported(
-    paragraphs: list[GuideParagraph],
-    sources: dict[int, GuideSource],
-    infer: Infer,
-) -> tuple[list[GuideParagraph], list[str]]:
-    """The paragraphs and the sentences removed from them, found unsupported by a check."""
-    numbered: dict[int, tuple[int, str]] = {}
-    for index, paragraph in enumerate(paragraphs):
-        for sentence in sentences(paragraph.text):
-            numbered[len(numbered) + 1] = (index, sentence)
-    if not numbered:
-        return [], []
-    cited = sorted({n for p in paragraphs for n in p.cites})
-    doubts = Doubts.model_validate(
-        await infer(
-            "Check a draft against its sources. List the number of every sentence that "
-            "states something the sources do not say or clearly show, or that gets who did "
-            "what wrong. Rewording is fine. Return an empty list when all are supported.\n"
-            'Return only JSON: {"sentences":[]}\n'
-            + json.dumps(
-                {
-                    "sentences": {str(n): s for n, (_i, s) in numbered.items()},
-                    "sources": _listing([sources[n] for n in cited]),
-                },
-                ensure_ascii=False,
-            ),
-            Doubts,
-            "verification",
-        )
-    )
-    doubted = set(doubts.sentences) & set(numbered)
-    kept: list[GuideParagraph] = []
-    for index, paragraph in enumerate(paragraphs):
-        mine = [(n, s) for n, (i, s) in numbered.items() if i == index]
-        text = " ".join(s for n, s in mine if n not in doubted)
-        if text:
-            kept.append(GuideParagraph(text=text[:3000], cites=paragraph.cites))
-    return kept, [s for n, (_i, s) in numbered.items() if n in doubted]
-
-
 def _length(paragraphs: list[GuideParagraph]) -> int:
     return sum(len(p.text) for p in paragraphs)
 
@@ -240,7 +178,6 @@ async def write_sections(
 ) -> tuple[list[GuideSection], list[str]]:
     say("  sorting passages into sections")
     placed = await sort_sources(about, kind, sources, infer)
-    known = {s.number: s for s in sources}
     notes: list[str] = []
     sections: list[GuideSection] = []
     for key, heading, covers in OUTLINES[kind]:
@@ -274,7 +211,7 @@ async def write_sections(
                 offered: set[int] = offered,
                 earlier: list[GuideParagraph] = earlier,
             ) -> tuple[list[GuideParagraph], list[str], list[str]]:
-                request: dict[str, object] = {"sources": _listing(window)}
+                request: dict[str, object] = {"sources": listing(window)}
                 if fresh:
                     request = {
                         "already_written": " ".join(p.text for p in earlier)[-2500:],
@@ -310,7 +247,7 @@ async def write_sections(
                         drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
                     elif paragraph.text.strip():
                         uncited.append(paragraph.text.strip())
-                kept, removed = await _supported(drafted, known, infer)
+                kept, removed = await supported(drafted, window, infer)
                 return kept, removed, uncited
 
             kept, removed, uncited = await attempt([])
@@ -358,7 +295,7 @@ async def write_cast(story: str, sources: list[GuideSource], infer: Infer) -> li
             "give the entry's number, the character's English name, and one or two "
             "sentences saying who they are, using only that entry.\n"
             'Return only JSON: {"members":[{"number":1,"name":"","role":"main",'
-            '"description":""}]}\n' + json.dumps(_listing(sources, 600), ensure_ascii=False),
+            '"description":""}]}\n' + json.dumps(listing(sources, 600), ensure_ascii=False),
             CastDraft,
             "presentation",
         )
