@@ -13,6 +13,7 @@ from src.application.guide_research import (
     translate,
 )
 from src.application.guide_writer import cast_entries, write_cast, write_sections
+from src.application.illustration import Illustrated, Picture
 from src.application.knowledge_presentation import Infer
 
 
@@ -72,7 +73,16 @@ async def build_guide(
         raise ValueError("Nothing could be written from the pages that were read")
     cited = {n for s in sections for p in s.paragraphs for n in p.cites}
     cited |= {n for member in cast for n in member.cites}
+    pictures = []
+    for article in pages:
+        if article.image:
+            try:
+                picture = Picture(url=article.image[0], page=article.image[1], credit="Wikipedia")
+            except ValueError:
+                continue
+            pictures.append(Illustrated(title=article.title[:300], picture=picture))
     return Guide(
+        pictures=pictures[:20],
         kind=kind,
         story=story,
         subject=subject,

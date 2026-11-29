@@ -4,7 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Motif from "@/features/article/Motif";
 import { themeForUniverse, themeStyle } from "@/features/chronicle/design";
-import { KICKERS, pageTitle, shortStory } from "@/features/guide/model";
+import { Art } from "@/features/guide/Art";
+import {
+  KICKERS,
+  mainPicture,
+  pageTitle,
+  shortStory,
+  storyNamed,
+} from "@/features/guide/model";
 import { storyThemeStyle } from "@/features/theme/story-theme";
 import {
   KIND_LABELS,
@@ -90,11 +97,21 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
       ? intent.kind
       : null;
 
+  // The screen takes the look of a story it already knows, as soon as it is named.
+  const world = storyNamed(intent?.story || query, saved);
   return (
     <div
       className="chronicle-shell new-story search-home"
-      style={themeStyle(themeForUniverse())}
+      style={
+        world ? storyThemeStyle(world.theme) : themeStyle(themeForUniverse())
+      }
     >
+      <div className="chronicle-atmosphere" aria-hidden="true" />
+      {world?.pictures.banner && (
+        <div className="guide-banner" aria-hidden="true">
+          <Art picture={world.pictures.banner} />
+        </div>
+      )}
       <header>
         <h1>What do you want to know?</h1>
         <p>
@@ -210,6 +227,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                 Read Wikipedia in English, Japanese and Chinese (CC BY-SA), and
                 send that text to the free cloud models (Groq and Gemini).
                 Gemini’s free tier may use it to improve Google’s products.
+                Pictures are looked up on AniList by the story’s name.
               </label>
               <button
                 type="button"
@@ -239,7 +257,11 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   href={`/guide/${job.key}`}
                   style={storyThemeStyle(job.theme)}
                 >
-                  <Motif kind={job.theme.motif} />
+                  {mainPicture(job) ? (
+                    <Art picture={mainPicture(job)!} className="saved-art" />
+                  ) : (
+                    <Motif kind={job.theme.motif} />
+                  )}
                   <small>{KICKERS[job.kind]}</small>
                   <strong>{pageTitle(job.kind, job.story, job.title)}</strong>
                   <span>

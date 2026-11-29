@@ -28,7 +28,10 @@ Service = Annotated[Guides, Depends(guides)]
 
 
 def _job(job: GuideJob, service: Guides) -> dict[str, Any]:
+    guide = service.files.guide(job.key)
+    pictures = service.files.pictures(job.request.story, guide)
     return {
+        "pictures": pictures.model_dump(mode="json"),
         "theme": service.files.colours(job.request.story),
         "key": job.key,
         "kind": job.request.kind,

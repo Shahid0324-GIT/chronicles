@@ -9,6 +9,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field
 
+from src.application.illustration import Illustrated
 from src.application.research_contracts import StructuredModel
 
 Kind = Literal["summary", "arc", "character"]
@@ -35,6 +36,8 @@ class Article:
     links: list[tuple[str, str]] = field(default_factory=list)
     # Language code to the same subject's page in that language.
     languages: dict[str, str] = field(default_factory=dict)
+    # The infobox picture and the page that states its terms.
+    image: tuple[str, str] | None = None
 
 
 class Encyclopedia(Protocol):
@@ -84,3 +87,4 @@ class Guide(StructuredModel):
     cast: list[CastMember] = Field(default_factory=list, max_length=40)
     sources: list[GuideSource] = Field(max_length=600)
     notes: list[str] = Field(default_factory=list, max_length=200)
+    pictures: list[Illustrated] = Field(default_factory=list, max_length=20)

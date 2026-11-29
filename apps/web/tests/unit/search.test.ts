@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { initials, isNarrative, pageTitle } from "@/features/guide/model";
+import {
+  initials,
+  isNarrative,
+  mainPicture,
+  pageTitle,
+  storyNamed,
+} from "@/features/guide/model";
 import {
   canBuild,
+  type GuideJob,
   guidePath,
   isWikipediaPage,
   type Intent,
@@ -17,6 +24,34 @@ describe("story pages", () => {
     expect(isNarrative("What happens")).toBe(true);
     expect(isNarrative("Personality")).toBe(false);
     expect(initials("Wren of the Marsh")).toBe("WO");
+  });
+});
+
+describe("story pictures", () => {
+  const shot = (name: string) => ({
+    url: `https://s4.anilist.co/${name}.png`,
+    page: "https://anilist.co/x",
+    credit: "AniList" as const,
+  });
+  const job = (kind: GuideJob["kind"], story: string) =>
+    ({
+      kind,
+      story,
+      pictures: { cover: shot("cover"), subject: shot("face") },
+    }) as GuideJob;
+
+  it("pictures a character by their portrait and a story by its cover", () => {
+    expect(mainPicture(job("character", "Lantern Marsh"))?.url).toContain(
+      "face",
+    );
+    expect(mainPicture(job("arc", "Lantern Marsh"))?.url).toContain("cover");
+  });
+
+  it("recognises a saved story in the words typed", () => {
+    const saved = [job("arc", "Lantern Marsh − The Long Night")];
+    expect(storyNamed("who is Wren in lantern-marsh", saved)).toBe(saved[0]);
+    expect(storyNamed("glass orchard", saved)).toBeUndefined();
+    expect(storyNamed("", saved)).toBeUndefined();
   });
 });
 

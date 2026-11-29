@@ -5,7 +5,9 @@ import {
   LANGUAGE_NAMES,
   type Guide,
   type GuideSource,
+  type Picture,
 } from "@/features/search/model";
+import { Art } from "./Art";
 import { initials, isNarrative } from "./model";
 
 const CAST = [
@@ -14,7 +16,13 @@ const CAST = [
 ] as const;
 
 /** The written page: a contents rail beside its sections, cast and sources. */
-export default function GuideBody({ guide }: { guide: Guide }) {
+export default function GuideBody({
+  guide,
+  portraits,
+}: {
+  guide: Guide;
+  portraits: Record<string, Picture>;
+}) {
   const sources = new Map(guide.sources.map((s) => [s.number, s]));
   const pages = [...new Map(guide.sources.map((s) => [s.url, s])).values()];
   const translated = guide.sources.some((s) => s.original);
@@ -68,9 +76,24 @@ export default function GuideBody({ guide }: { guide: Guide }) {
               <ul className={`guide-cast ${role}`}>
                 {members.map((member) => (
                   <li key={member.name}>
-                    <span className="guide-face" aria-hidden="true">
-                      {initials(member.name)}
-                    </span>
+                    {portraits[member.name] ? (
+                      <a
+                        className="guide-face"
+                        href={portraits[member.name].page}
+                        rel="noreferrer"
+                        target="_blank"
+                        title={`Picture: ${portraits[member.name].credit}`}
+                      >
+                        <Art
+                          picture={portraits[member.name]}
+                          alt={member.name}
+                        />
+                      </a>
+                    ) : (
+                      <span className="guide-face" aria-hidden="true">
+                        {initials(member.name)}
+                      </span>
+                    )}
                     <h3>{member.name}</h3>
                     <Cited
                       text={member.text}

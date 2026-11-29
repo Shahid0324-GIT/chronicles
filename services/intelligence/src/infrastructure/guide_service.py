@@ -12,8 +12,11 @@ from src.application.guide_jobs import (
     GuideRequest,
     story_key,
 )
+from src.application.guide_research import short_title
+from src.application.illustration import Look, StoryArt, illustrate, look
 from src.application.search_intent import Intent, understand
 from src.application.story_theme import StoryTheme, choose_theme, fallback_theme, palette
+from src.infrastructure.anilist import AniList
 from src.infrastructure.story_pipeline import model_calls
 from src.infrastructure.wikipedia import Wikipedia
 
@@ -81,6 +84,25 @@ class GuideFiles:
     def keep_theme(self, story: str, theme: StoryTheme) -> None:
         self._write(self._path(story_key(story), "theme"), theme.model_dump_json(indent=2))
 
+    def art(self, story: str) -> StoryArt | None:
+        path = self._path(story_key(story), "art")
+        if not path.is_file():
+            return None
+        return StoryArt.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def keep_art(self, story: str, art: StoryArt) -> None:
+        self._write(self._path(story_key(story), "art"), art.model_dump_json(indent=2))
+
+    def pictures(self, story: str, guide: Guide | None) -> Look:
+        """What a page, or a story's card, shows."""
+        return look(
+            self.art(story),
+            guide.pictures if guide else [],
+            short_title(story),
+            guide.subject if guide else "",
+            [m.name for m in guide.cast] if guide else [],
+        )
+
     def colours(self, story: str) -> dict[str, str]:
         """The story's chosen look, or a steady one of its own until it has one."""
         return palette(self.theme(story) or fallback_theme(story_key(story)))
@@ -102,6 +124,11 @@ class WikipediaGuideMaker:
             model_calls(self.cache, True, report, TRANSLATE_RULES),
             report,
         )
+
+    async def illustrate(self, story: str, report: Callable[[str], None]) -> StoryArt | None:
+        # Only the story's name is sent to the picture service.
+        infer = model_calls(self.cache, True, report, GUIDE_RULES, attempts=3)
+        return await illustrate(short_title(story), AniList(), infer, report)
 
     async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None:
         opening = next((s.paragraphs[0].text for s in guide.sections if s.paragraphs), "")

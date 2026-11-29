@@ -47,6 +47,27 @@ readable whatever is chosen, and a story with no choice yet gets a steady defaul
 own. A story is the same one with or without its subtitle. To change a look, edit
 `library/_guides/<story>.theme.json`.
 
+## Pictures
+
+The illustrator (`application/illustration.py`) finds a story's cover, wide banner and
+character portraits on AniList by the story's name, and takes an article's lead picture
+from the Wikipedia pages as a fallback. A model only picks which listed work is the story
+when no title matches plainly; a portrait is used only when names clearly match, otherwise
+initials are shown.
+
+Pictures are loaded by the browser from the site that hosts them, with a link and credit.
+Nothing is copied, committed or sent to a model, and only picture addresses are saved
+(`library/_guides/<story>.art.json`). Most of this art is copyrighted: it is for private
+local use. AniList's terms allow free non-commercial use and forbid mass collection or
+using it as a data store. Stories AniList does not list (many games, films and books) get
+only Wikipedia's lead pictures.
+
+## Sources not used
+
+- **Reddit:** its robots rules refuse all automated reading, and its API needs approval.
+- **Fandom:** its terms forbid automated reading.
+- **Stack Exchange:** its sites refuse crawlers and its API terms have not been checked.
+
 ## Files and API
 
 Pages are saved in `library/_guides/` (git-ignored) as `<key>.job.json` and

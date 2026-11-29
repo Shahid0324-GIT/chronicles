@@ -1,4 +1,4 @@
-import type { Guide, Kind } from "@/features/search/model";
+import type { Guide, GuideJob, Kind } from "@/features/search/model";
 
 export const KICKERS: Record<Kind, string> = {
   summary: "Summary and cast",
@@ -30,7 +30,22 @@ export function readingMinutes(guide: Guide) {
   return Math.max(1, Math.round(text.split(/\s+/).length / 220));
 }
 
-/** The letters that stand for someone until there are pictures. */
+/** A character is pictured by their portrait, anything else by the cover. */
+export const mainPicture = (job: GuideJob) =>
+  (job.kind === "character" && job.pictures.subject) || job.pictures.cover;
+
+/** The saved story a few typed words name, so the screen can take its look. */
+export function storyNamed(words: string, jobs: GuideJob[]) {
+  const plain = (text: string) =>
+    text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const typed = plain(words);
+  return jobs.find((job) => {
+    const name = plain(shortStory(job.story));
+    return name.length > 2 && typed.includes(name);
+  });
+}
+
+/** The letters that stand for someone who has no picture. */
 export const initials = (name: string) =>
   name
     .split(/\s+/)

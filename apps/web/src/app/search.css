@@ -36,7 +36,7 @@
 }
 .search-saved ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 14px;
   margin-top: 14px;
   padding: 0;
@@ -53,7 +53,7 @@
   flex-direction: column;
   gap: 4px;
   height: 100%;
-  min-height: 150px;
+  min-height: 180px;
   padding: 18px 20px;
   overflow: hidden;
   border: 1px solid var(--frame-line);
@@ -76,6 +76,19 @@
   bottom: -34px;
   width: 130px;
   opacity: 0.55;
+}
+.search-saved .saved-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 58%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  mask-image: linear-gradient(to right, transparent, #000 65%);
+}
+.search-saved a > :not(img, svg) {
+  position: relative;
+  text-shadow: 0 1px 8px var(--chronicle-ground);
 }
 .search-saved strong {
   margin-block: auto 0;

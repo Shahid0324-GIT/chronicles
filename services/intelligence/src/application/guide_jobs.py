@@ -12,6 +12,7 @@ from pydantic import Field
 
 from src.application.guide import Guide, Kind
 from src.application.guide_research import short_title
+from src.application.illustration import StoryArt
 from src.application.research_contracts import StructuredModel
 from src.application.story_jobs import KEPT_MESSAGES, JobError, slug_of
 from src.application.story_theme import StoryTheme
@@ -57,9 +58,15 @@ class GuideStore(Protocol):
 
     def keep_theme(self, story: str, theme: StoryTheme) -> None: ...
 
+    def art(self, story: str) -> StoryArt | None: ...
+
+    def keep_art(self, story: str, art: StoryArt) -> None: ...
+
 
 class GuideMaker(Protocol):
     async def make(self, request: GuideRequest, report: Callable[[str], None]) -> Guide: ...
+
+    async def illustrate(self, story: str, report: Callable[[str], None]) -> StoryArt | None: ...
 
     async def look(self, guide: Guide, report: Callable[[str], None]) -> StoryTheme | None: ...
 
@@ -120,6 +127,20 @@ class GuideJobs:
             raise JobError("That page is already being written")
         return self._launch(job.model_copy(update={"state": "building", "error": ""}))
 
+    async def _picture(self, story: str, report: Callable[[str], None]) -> None:
+        """Find a story's pictures once; every page about it then uses them."""
+        if self.store.art(story) is not None:
+            return
+        try:
+            report("Looking for pictures")
+            art = await self.maker.illustrate(story, report)
+        except Exception as error:
+            # A finished page is worth more than its pictures.
+            logger.warning("No pictures were found for %s", story, exc_info=error)
+            return
+        if art is not None:
+            self.store.keep_art(story, art)
+
     async def _dress(self, story: str, guide: Guide, report: Callable[[str], None]) -> None:
         """Choose a story's look once; every page about it then shares it."""
         if self.store.theme(story) is not None:
@@ -155,6 +176,7 @@ class GuideJobs:
             async with self.gate:
                 guide = await self.maker.make(job.request, report)
                 self.store.keep(job.key, guide)
+                await self._picture(job.request.story, report)
                 await self._dress(job.request.story, guide, report)
                 job = self._save(job.model_copy(update={"state": "ready"}))
         except Exception as error:

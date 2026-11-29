@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
@@ -18,10 +19,20 @@ from src.application.guide_writer import (
     one_telling,
     write_sections,
 )
+from src.application.illustration import (
+    Figure,
+    Picture,
+    StoryArt,
+    Work,
+    illustrate,
+    look,
+    portrait,
+)
 from src.application.research import SourceRejected
 from src.application.research_contracts import InferenceFailure, Task
 from src.application.search_intent import understand
 from src.application.story_theme import StoryTheme
+from src.infrastructure.anilist import AniList
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.guide_service import Guides
 from src.infrastructure.wikipedia import Wikipedia, parse_article
@@ -362,6 +373,9 @@ class Maker:
         self.calls = 0
         self.looks = 0
 
+    async def illustrate(self, story: str, report: Any) -> StoryArt:
+        return StoryArt(figures=[figure("Wren Alder")])
+
     async def look(self, guide: Guide, report: Any) -> StoryTheme:
         self.looks += 1
         return StoryTheme(ground="#101030", accent="#ffc857", second="#6cb8ff", style="gothic")
@@ -399,6 +413,7 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         done = (await client.get(f"/api/guides/{job['key']}")).json()
         assert done["job"]["state"] == "ready"
         assert done["job"]["theme"]["style"] == "gothic"
+        assert list(done["job"]["pictures"]["cast"]) == ["Wren Alder"]
         assert stopped["job"]["theme"]["style"] != "gothic"
         assert done["guide"]["title"] == "Lantern Marsh: summary and cast"
         # Asking again opens the saved page without building it twice.
@@ -413,3 +428,118 @@ async def test_guides_are_approved_built_resumed_and_served(tmp_path: Path) -> N
         listed = (await client.get("/api/guides")).json()["jobs"]
         assert [j["key"] for j in listed] == [job["key"]]
         assert (await client.get("/api/guides/unknown")).status_code == 404
+
+
+def picture(number: int) -> Picture:
+    return Picture(
+        url=f"https://s4.anilist.co/file/{number}.png",
+        page=f"https://anilist.co/character/{number}",
+        credit="AniList",
+    )
+
+
+def figure(name: str, number: int = 1, *others: str) -> Figure:
+    return Figure(names=[name, *others], picture=picture(number))
+
+
+def test_a_portrait_is_used_only_when_the_name_clearly_matches() -> None:
+    art = StoryArt(
+        figures=[
+            figure("Wren Alder", 1),
+            figure("Tobin Euclius", 2),
+            figure("Mara Fen", 3),
+            figure("Mara Reed", 4),
+            figure("Old Lamp", 5, "灯"),
+        ]
+    )
+    assert portrait(art, "Wren Alder") == picture(1)
+    assert portrait(art, "Wren") == picture(1)
+    # A family name spelt another way still finds the one person of that first name.
+    assert portrait(art, "Tobin Juukulius") == picture(2)
+    assert portrait(art, "Mara") is None
+    assert portrait(art, "Mara Reed") == picture(4)
+    assert portrait(art, "Alder Wren") == picture(1)
+    assert portrait(art, "Nobody Here") is None
+
+
+def test_pictures_come_only_from_the_allowed_hosts() -> None:
+    with pytest.raises(ValueError):
+        Picture(url="https://example.org/a.png", page="https://anilist.co/x", credit="AniList")
+
+
+@pytest.mark.asyncio
+async def test_the_illustrator_takes_the_matching_work_and_a_banner_from_any() -> None:
+    class Wall:
+        async def works(self, story: str) -> list[Work]:
+            return [
+                Work(id=1, titles=["Lantern Marsh Zero"], about="spin-off", banner=picture(9)),
+                Work(id=2, titles=["Lantern Marsh"], about="series", cover=picture(8)),
+            ]
+
+        async def figures(self, work: int) -> list[Figure]:
+            assert work == 2
+            return [figure("Wren Alder")]
+
+    async def never(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        raise AssertionError("A plain title needs no model")
+
+    art = await illustrate("Lantern Marsh", Wall(), never, lambda _m: None)
+    assert art is not None
+    assert (art.cover, art.banner) == (picture(8), picture(9))
+    shown = look(art, [], "Lantern Marsh", "Wren Alder", ["Wren Alder", "Nobody"])
+    assert shown.subject == picture(1)
+    assert list(shown.cast) == ["Wren Alder"]
+
+
+@pytest.mark.asyncio
+async def test_anilist_keeps_only_usable_picture_addresses() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        wanted = json.loads(request.content)["query"]
+        if "search" in wanted:
+            media = {
+                "id": 7,
+                "type": "ANIME",
+                "title": {"english": "Lantern Marsh"},
+                "siteUrl": "https://anilist.co/anime/7",
+                "bannerImage": "https://elsewhere.example/b.jpg",
+                "coverImage": {"large": "https://s4.anilist.co/c.jpg", "color": "#aa22cc"},
+            }
+            return httpx.Response(200, json={"data": {"Page": {"media": [media]}}})
+        nodes = [
+            {
+                "name": {"full": "Wren Alder"},
+                "image": {"large": "https://s4.anilist.co/w.png"},
+                "siteUrl": "https://anilist.co/character/1",
+            },
+            {
+                "name": {"full": "No Face"},
+                "image": {"large": "https://s4.anilist.co/default.jpg"},
+                "siteUrl": "https://anilist.co/character/2",
+            },
+        ]
+        characters = {"pageInfo": {"hasNextPage": False}, "nodes": nodes}
+        return httpx.Response(200, json={"data": {"Media": {"characters": characters}}})
+
+    service = AniList(httpx.MockTransport(answer))
+    [work] = await service.works("Lantern Marsh")
+    assert (work.banner, work.colour) == (None, "#aa22cc")
+    assert [f.names for f in await service.figures(7)] == [["Wren Alder"]]
+    limited = AniList(httpx.MockTransport(lambda _r: httpx.Response(429)))
+    with pytest.raises(SourceRejected, match="rate_limited"):
+        await limited.works("Lantern Marsh")
+
+
+def test_the_article_picture_skips_icons() -> None:
+    body = HTML.replace(
+        "<p>Lantern Marsh is",
+        '<table class="infobox"><tr><td>'
+        '<a href="/wiki/File:Icon.png"><img src="//upload.wikimedia.org/i.png" width="20"></a>'
+        '<a href="/wiki/File:Cover.png">'
+        '<img src="//upload.wikimedia.org/c.png?x=1" width="250"></a>'
+        "</td></tr></table><p>Lantern Marsh is",
+    )
+    page = parse_article(body, "https://en.wikipedia.org/wiki/Lantern_Marsh", "en")
+    assert page.image == (
+        "https://upload.wikimedia.org/c.png",
+        "https://en.wikipedia.org/wiki/File:Cover.png",
+    )

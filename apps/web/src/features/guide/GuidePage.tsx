@@ -10,8 +10,15 @@ import {
   type Guide,
   type GuideJob,
 } from "@/features/search/model";
+import { Art, Plate } from "./Art";
 import GuideBody from "./GuideBody";
-import { KICKERS, pageTitle, readingMinutes, shortStory } from "./model";
+import {
+  KICKERS,
+  mainPicture,
+  pageTitle,
+  readingMinutes,
+  shortStory,
+} from "./model";
 
 interface Answer {
   job: GuideJob;
@@ -54,6 +61,8 @@ export default function GuidePage({ id }: { id: string }) {
 
   const job = answer?.job,
     guide = answer?.guide;
+  const picture = job && mainPicture(job),
+    banner = job?.pictures.banner;
   return (
     <div
       className="chronicle-shell new-story guide-page"
@@ -62,6 +71,11 @@ export default function GuidePage({ id }: { id: string }) {
       data-style={job?.theme.style}
     >
       <div className="chronicle-atmosphere" aria-hidden="true" />
+      {banner && (
+        <div className="guide-banner" aria-hidden="true">
+          <Art picture={banner} />
+        </div>
+      )}
       <header className="guide-hero">
         <div>
           <Link href="/">← New search</Link>
@@ -99,7 +113,14 @@ export default function GuidePage({ id }: { id: string }) {
             </div>
           )}
         </div>
-        <Motif kind={job?.theme.motif ?? "rings"} />
+        {job && picture ? (
+          <Plate
+            picture={picture}
+            name={pageTitle(job.kind, job.story, job.title)}
+          />
+        ) : (
+          <Motif kind={job?.theme.motif ?? "rings"} />
+        )}
       </header>
       {error && (
         <p className="new-error" role="alert">
@@ -134,7 +155,7 @@ export default function GuidePage({ id }: { id: string }) {
       )}
       {guide && shown && (
         <>
-          <GuideBody guide={guide} />
+          <GuideBody guide={guide} portraits={job?.pictures.cast ?? {}} />
           {job?.state === "ready" && (
             <section className="new-card guide-again">
               <p className="new-note">

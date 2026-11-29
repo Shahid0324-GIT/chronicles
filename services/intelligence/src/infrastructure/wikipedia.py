@@ -132,6 +132,18 @@ def parse_blocks(body: Tag) -> list[Block]:
     return blocks
 
 
+def _lead_image(body: Tag, url: str) -> tuple[str, str] | None:
+    """The infobox picture, skipping icons, with the page that describes it."""
+    for image in body.select("table.infobox img"):
+        width = str(image.get("width") or "")
+        link = image.find_parent("a")
+        if not width.isdigit() or int(width) < 120 or link is None:
+            continue
+        source = urljoin(url, str(image.get("src"))).split("?")[0]
+        return source, urljoin(url, str(link.get("href")))
+    return None
+
+
 def parse_article(html: str, url: str, language: str) -> Article:
     soup = BeautifulSoup(html, "html.parser")
     # Notices share the class, so the article is the largest block.
@@ -167,7 +179,10 @@ def parse_article(html: str, url: str, language: str) -> Article:
     address = str(canonical.get("href")) if canonical else url
     if urlsplit(address).hostname != urlsplit(url).hostname:
         address = url
+    # Read before the clean-up below removes infoboxes.
+    image = _lead_image(body, address)
     return Article(
+        image=image,
         title=_clean(heading.get_text()) if heading else address.rsplit("/", 1)[-1],
         url=address,
         language=language,

@@ -8,6 +8,18 @@ export interface Intent {
   subject: string;
   wikipedia_title: string;
 }
+export interface Picture {
+  url: string;
+  /** Where the picture and its terms are shown. */
+  page: string;
+  credit: "AniList" | "Wikipedia";
+}
+export interface Pictures {
+  cover: Picture | null;
+  banner: Picture | null;
+  subject: Picture | null;
+  cast: Record<string, Picture>;
+}
 export interface GuideJob {
   key: string;
   kind: Kind;
@@ -18,6 +30,7 @@ export interface GuideJob {
   error: string;
   /** The story's look, shared by every page about it. */
   theme: StoryTheme;
+  pictures: Pictures;
 }
 export interface GuideSource {
   number: number;
