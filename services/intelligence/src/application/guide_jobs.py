@@ -6,7 +6,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
 from pydantic import Field
 
@@ -29,6 +29,10 @@ class GuideRequest(StructuredModel):
     wikipedia_title: str = Field(default="", max_length=250)
     # A Wikipedia page to start from, when the name alone does not find the story.
     link: str = Field(default="", pattern=r"^(https://(en|ja|zh)\.wikipedia\.org/wiki/\S+)?$")
+    # Other pages the reader chose, having checked that their terms allow it.
+    links: list[Annotated[str, Field(pattern=r"^https://\S+$", max_length=1000)]] = Field(
+        default_factory=list, max_length=3
+    )
     # The reader agreed to reading Wikipedia and sending its text to the cloud models.
     approved: bool
 
@@ -82,7 +86,10 @@ def story_key(story: str) -> str:
 def guide_key(request: GuideRequest) -> str:
     """The same request always names the same guide."""
     parts = [request.kind, request.story, request.subject]
-    wanted = json.dumps([p.strip().casefold() for p in parts], ensure_ascii=False)
+    # Added pages make a different page; without them the earlier name is kept.
+    wanted = json.dumps(
+        [p.strip().casefold() for p in parts] + sorted(request.links), ensure_ascii=False
+    )
     name = slug_of(f"{request.story} {request.subject or request.kind}")[:60].strip("-")
     return f"{name or request.kind}-{hashlib.sha256(wanted.encode()).hexdigest()[:8]}"
 

@@ -1,9 +1,10 @@
 """From a classified request to a finished guide: read, translate, write, check."""
 
-from src.application.guide import Encyclopedia, Guide, GuideSource, Kind
+from src.application.guide import Encyclopedia, Guide, GuideSource, Kind, PageReader
 from src.application.guide_research import (
     Passage,
     Report,
+    added_passages,
     glossary,
     main_page,
     related_pages,
@@ -31,6 +32,8 @@ async def build_guide(
     infer: Infer,
     translator: Infer,
     say: Report,
+    links: list[str] | None = None,
+    reader: PageReader | None = None,
 ) -> Guide:
     say("Finding the Wikipedia pages")
     main = await main_page(encyclopedia, story, wikipedia_title, link)
@@ -44,8 +47,13 @@ async def build_guide(
         passages = await select_arc(pages, story, subject, infer, say)
     else:
         passages = select_summary(pages, say)
+    unread: list[str] = []
+    if links and reader:
+        added, unread = await added_passages(reader, links, kind, subject, say)
+        passages = [*passages, *added]
     names = glossary(pages)
     sources, notes = await translate(passages, names, translator, say)
+    notes = [*unread, *notes]
 
     about = {
         "summary": f"the story '{story}'",

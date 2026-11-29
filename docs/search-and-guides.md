@@ -14,7 +14,10 @@ A section the sources say nothing on is shown as not found. It is never filled i
 
 ## Sources
 
-Wikipedia only, in English, Japanese and Chinese (CC BY-SA). The app reads ordinary
+Wikipedia in English, Japanese and Chinese (CC BY-SA), plus up to three pages the reader
+adds. An added page is read only when its robots rules allow it, Fandom and Reddit are
+refused by name, the reader checks its terms, its text is treated as English, and its
+licence is shown as not stated. The app reads ordinary
 article pages, which Wikipedia's robots rules allow; it does not use the API. Starting a
 page is the approval to read them and to send their text to the cloud models, and nothing
 is fetched without it. Fandom is not used: its terms forbid automated reading.

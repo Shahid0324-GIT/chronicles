@@ -122,11 +122,17 @@ export default function GuideBody({
                 <a href={page.url} rel="noreferrer" target="_blank">
                   {page.title}
                 </a>{" "}
-                ({LANGUAGE_NAMES[page.language] ?? page.language} Wikipedia,{" "}
-                <a href={page.licence} rel="noreferrer" target="_blank">
-                  licence
-                </a>
-                )
+                {page.language === "web" ? (
+                  <>(added by you; licence not stated)</>
+                ) : (
+                  <>
+                    ({LANGUAGE_NAMES[page.language] ?? page.language} Wikipedia,{" "}
+                    <a href={page.licence} rel="noreferrer" target="_blank">
+                      licence
+                    </a>
+                    )
+                  </>
+                )}
               </li>
             ))}
           </ul>

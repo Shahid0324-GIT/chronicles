@@ -24,6 +24,15 @@
   color: var(--chronicle-accent-ink, #17132c);
   font-weight: 600;
 }
+.new-story textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--frame-line);
+  border-radius: 12px;
+  background: var(--chronicle-ground);
+  color: var(--ink);
+  font: 14px / 1.6 var(--label);
+}
 .search-home details,
 .search-home details label {
   align-self: stretch;

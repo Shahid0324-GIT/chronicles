@@ -23,6 +23,7 @@ from src.application.illustration import Look, StoryArt, illustrate, look
 from src.application.search_intent import Intent, understand
 from src.infrastructure.anilist import AniList
 from src.infrastructure.story_pipeline import model_calls
+from src.infrastructure.web_pages import WebPages
 from src.infrastructure.wikipedia import Wikipedia
 
 GUIDE_RULES = """You help build a reference page about a fictional story that a person will
@@ -128,6 +129,8 @@ class WikipediaGuideMaker:
             model_calls(self.cache, True, report, GUIDE_RULES),
             model_calls(self.cache, True, report, TRANSLATE_RULES),
             report,
+            request.links,
+            WebPages(),
         )
 
     async def illustrate(self, story: str, report: Callable[[str], None]) -> StoryArt | None:

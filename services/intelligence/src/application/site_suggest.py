@@ -9,7 +9,11 @@ from src.application.knowledge_presentation import Infer
 from src.application.research_contracts import StructuredModel
 
 # Sites whose terms forbid automated reading, whatever their robots rules allow.
-REFUSED = {"fandom.com": "Fandom's terms forbid automated reading (checked 2026-11-27)"}
+REFUSED = {
+    "fandom.com": "Fandom's terms forbid automated reading (checked 2026-11-27)",
+    "reddit.com": "Reddit's rules refuse automated reading (checked 2026-11-29)",
+    "redd.it": "Reddit's rules refuse automated reading (checked 2026-11-29)",
+}
 
 
 class SiteIdea(StructuredModel):

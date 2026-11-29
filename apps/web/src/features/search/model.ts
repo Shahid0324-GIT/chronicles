@@ -96,6 +96,16 @@ export function canBuild(intent: Intent) {
 export const isWikipediaPage = (link: string) =>
   link === "" || /^https:\/\/(en|ja|zh)\.wikipedia\.org\/wiki\/\S+$/.test(link);
 
+/** The extra pages typed one per line, or null when a line cannot be used. */
+export function addedLinks(text: string) {
+  const links = text
+    .split(/\s+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const usable = links.every((link) => /^https:\/\/\S+$/.test(link));
+  return usable && links.length <= 3 ? links : null;
+}
+
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** The API path a browser request may reach, or null for anything else. */

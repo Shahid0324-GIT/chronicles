@@ -14,6 +14,8 @@ from src.application.research_contracts import StructuredModel
 
 Kind = Literal["summary", "arc", "character"]
 LANGUAGES = {"en": "English", "ja": "Japanese", "zh": "Chinese"}
+# Pages the reader added themselves are marked this way and read as English.
+ADDED = "web"
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,10 @@ class Article:
 class Encyclopedia(Protocol):
     def address(self, language: str, title: str) -> str: ...
 
+    async def read(self, url: str) -> Article: ...
+
+
+class PageReader(Protocol):
     async def read(self, url: str) -> Article: ...
 
 

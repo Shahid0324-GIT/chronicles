@@ -10,7 +10,16 @@ from dataclasses import dataclass
 
 from pydantic import Field
 
-from src.application.guide import LANGUAGES, Article, Block, Encyclopedia, GuideSource, Kind
+from src.application.guide import (
+    ADDED,
+    LANGUAGES,
+    Article,
+    Block,
+    Encyclopedia,
+    GuideSource,
+    Kind,
+    PageReader,
+)
 from src.application.knowledge_presentation import Infer
 from src.application.research import SourceRejected
 from src.application.research_contracts import StructuredModel
@@ -18,7 +27,7 @@ from src.application.research_contracts import StructuredModel
 Report = Callable[[str], None]
 # Source characters read per language, which bounds the free model calls a guide costs.
 # A plot is cut from its end, so each limit has to hold a whole long plot section.
-BUDGET = {"en": 24_000, "ja": 12_000, "zh": 10_000}
+BUDGET = {"en": 24_000, "ja": 12_000, "zh": 10_000, ADDED: 12_000}
 BATCH = 2_200
 PAGES = 4
 CANDIDATES = 90
@@ -291,6 +300,32 @@ def glossary(pages: list[Article]) -> list[str]:
                     if 1 < len(name) <= 40:
                         names.setdefault(name)
     return list(names)[:90]
+
+
+async def added_passages(
+    reader: PageReader, links: list[str], kind: Kind, subject: str, say: Report
+) -> tuple[list[Passage], list[str]]:
+    """Paragraphs from the reader's own pages; for a character, those naming them."""
+    wanted = [plain(w) for w in subject.split() if len(plain(w)) > 2] or [plain(subject)]
+    found: list[Passage] = []
+    notes: list[str] = []
+    for link in links:
+        try:
+            article = await reader.read(link)
+        except SourceRejected as error:
+            say(f"  could not read an added page: {error}")
+            notes.append(f"Could not read {link}: {error}")
+            continue
+        say(f"  read your page: {article.title}")
+        used = [
+            Passage(article, block)
+            for block in article.blocks
+            if kind != "character" or any(w in plain(block.text) for w in wanted)
+        ]
+        if not used:
+            notes.append(f"Nothing about {subject} was found on {link}")
+        found += used
+    return _within_budget(found, say), notes
 
 
 def _numbers(text: str) -> set[str]:

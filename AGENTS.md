@@ -139,6 +139,9 @@ separate choice. Keep the local-header check on every write and the page-review 
 ## Search and guide pages
 
 The home page is search (`application/search_intent.py`, `guide_*.py`, `docs/search-and-guides.md`).
-A whole story is never built. Guides read only English, Japanese and Chinese Wikipedia article
-pages, after the reader approves, and keep every paragraph tied to a source, with the original
-beside any translation. Missing sections say so. No story-specific code.
+A whole story is never built. Guides read English, Japanese and Chinese Wikipedia article
+pages and up to three pages the reader adds (robots allowed; Fandom and Reddit refused), after
+the reader approves, and keep every paragraph tied to a source, with the original beside any
+translation. Missing sections say so. The illustrator shows pictures from their hosts (AniList,
+Wikimedia) with credit, never copying them or sending them to a model; the art director picks
+each story's design from fixed choices. No story-specific code.

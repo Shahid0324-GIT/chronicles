@@ -18,7 +18,7 @@ from src.application.art_director import (
 from src.application.guide import Article, Block, Guide, GuideSource
 from src.application.guide_builder import build_guide
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
-from src.application.guide_research import Passage, main_page, translate
+from src.application.guide_research import Passage, added_passages, main_page, translate
 from src.application.guide_writer import (
     cast_entries,
     later_passages,
@@ -40,6 +40,7 @@ from src.application.search_intent import understand
 from src.infrastructure.anilist import AniList
 from src.infrastructure.config.settings import Settings
 from src.infrastructure.guide_service import Guides
+from src.infrastructure.web_pages import WebPages, paragraphs
 from src.infrastructure.wikipedia import Wikipedia, parse_article
 from src.main import create_app
 
@@ -594,3 +595,62 @@ async def test_the_art_director_reads_genres_and_gives_up_quietly() -> None:
         raise InferenceFailure("all_providers_unavailable")
 
     assert await direct("Lantern Marsh", "", [], "", failing) is None
+
+
+@pytest.mark.asyncio
+async def test_added_pages_are_read_for_the_subject_and_refusals_are_noted() -> None:
+    class Reader:
+        async def read(self, url: str) -> Article:
+            if "refused" in url:
+                raise SourceRejected("source_refused_by_robots")
+            return Article(
+                title="A fan's notes",
+                url=url,
+                language="web",
+                licence="Not stated",
+                revision="",
+                blocks=paragraphs(
+                    "Menu\n"
+                    "Wren Alder once ferried the whole village across the marsh, "
+                    "through a single long night of fog.\n"
+                    "A long paragraph about something else entirely, with no names in it at all."
+                ),
+            )
+
+    links = ["https://notes.example/wren", "https://refused.example/page"]
+    found, notes = await added_passages(Reader(), links, "character", "Wren Alder", lambda _m: None)
+    assert [p.block.text.startswith("Wren Alder once") for p in found] == [True]
+    assert notes == ["Could not read https://refused.example/page: source_refused_by_robots"]
+    guide = await build_guide(
+        "character",
+        "Lantern Marsh",
+        "Wren Alder",
+        "Lantern Marsh",
+        "",
+        Shelf(),
+        model,
+        model,
+        lambda _m: None,
+        links,
+        Reader(),
+    )
+    # The page is still written, and says which added page it could not use.
+    assert any(note.startswith("Could not read https://refused") for note in guide.notes)
+
+
+@pytest.mark.asyncio
+async def test_refused_sites_are_never_fetched() -> None:
+    for url in ("https://www.reddit.com/r/x", "https://x.fandom.com/wiki/Y"):
+        with pytest.raises(SourceRejected, match="refuses"):
+            await WebPages().read(url)
+
+
+def test_added_links_make_a_different_page_and_must_be_secure() -> None:
+    plain_request = {"kind": "summary", "story": "Lantern Marsh", "approved": True}
+    with_link = {**plain_request, "links": ["https://notes.example/a"]}
+    assert guide_key(GuideRequest.model_validate(plain_request)) != guide_key(
+        GuideRequest.model_validate(with_link)
+    )
+    for links in (["http://notes.example/a"], ["https://a.example/1"] * 4):
+        with pytest.raises(ValueError):
+            GuideRequest.model_validate({**plain_request, "links": links})

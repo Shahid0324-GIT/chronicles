@@ -16,6 +16,7 @@ import {
 import { storyThemeStyle } from "@/features/theme/story-theme";
 import {
   KIND_LABELS,
+  addedLinks,
   STATE_LABELS,
   SUBJECT_LABELS,
   call,
@@ -32,6 +33,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
   const [query, setQuery] = useState(""),
     [intent, setIntent] = useState<Intent | null>(initial ?? null),
     [link, setLink] = useState(""),
+    [extra, setExtra] = useState(""),
     [approved, setApproved] = useState(false),
     [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
@@ -82,6 +84,7 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
         subject: intent.kind === "summary" ? "" : intent.subject.trim(),
         wikipedia_title: intent.wikipedia_title,
         link: link.trim(),
+        links: addedLinks(extra) ?? [],
         approved,
       });
       router.push(`/guide/${job.key}`);
@@ -220,6 +223,28 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   </p>
                 )}
               </details>
+              <details>
+                <summary>Add other pages to read</summary>
+                <label>
+                  Up to three links, one per line
+                  <textarea
+                    rows={3}
+                    value={extra}
+                    placeholder="https://…"
+                    onChange={(e) => setExtra(e.target.value)}
+                  />
+                </label>
+                <p className="new-note">
+                  Add only pages whose terms allow automated reading and this
+                  use. Pages whose rules refuse it are skipped, including Reddit
+                  and Fandom. Their text is sent to the same cloud models.
+                </p>
+                {addedLinks(extra) === null && (
+                  <p className="new-note" role="alert">
+                    Use at most three links that start with https://.
+                  </p>
+                )}
+              </details>
               <label className="new-consent">
                 <input
                   type="checkbox"
@@ -238,7 +263,8 @@ export default function SearchHome({ initial }: { initial?: Intent }) {
                   !approved ||
                   !!busy ||
                   !canBuild(intent) ||
-                  !isWikipediaPage(link.trim())
+                  !isWikipediaPage(link.trim()) ||
+                  addedLinks(extra) === null
                 }
                 onClick={() => void create()}
               >
