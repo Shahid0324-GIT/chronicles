@@ -844,3 +844,39 @@ async def test_finding_pages_needs_the_local_header(tmp_path: Path) -> None:
     wanted = {"kind": "summary", "story": "Lantern Marsh"}
     async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
         assert (await client.post("/api/guides/research", json=wanted)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_episodes_are_told_apart_and_never_become_the_latest_status() -> None:
+    def source(number: int, heading: str) -> GuideSource:
+        return GuideSource(
+            number=number,
+            title="Lantern Marsh",
+            url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+            language="en",
+            heading=heading,
+            text=f"Passage {number} about Wren.",
+        )
+
+    used: dict[str, list[str]] = {}
+
+    async def writer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        if schema.__name__ == "Sorting":
+            assert list(data_of(prompt)) == ["1", "2"]
+            assert '"moments"' not in prompt
+            return schema.model_validate({"sections": [{"key": "arcs", "numbers": [1, 2]}]})
+        if schema.__name__ == "SectionDraft":
+            used[prompt.split("'")[1]] = list(data_of(prompt)["sources"])
+        return await model(prompt, schema, task)
+
+    sources = [
+        source(1, "Chapter 5"),
+        source(2, "Chapter 6"),
+        source(3, 'Episodes / Episode 1: "Fog"'),
+    ]
+    sections, _notes = await write_sections("Wren", "character", sources, writer, lambda _m: None)
+    assert used["Moments from the episodes"] == ["3"]
+    assert used["Latest known status"] == ["1", "2"]
+    assert "Moments from the episodes" in [s.heading for s in sections]
+    bare, _notes = await write_sections("Wren", "character", sources[:2], writer, lambda _m: None)
+    assert "Moments from the episodes" not in [s.heading for s in bare]

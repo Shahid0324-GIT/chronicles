@@ -11,6 +11,7 @@ const NARRATIVES = [
   "The story so far",
   "What happens",
   "Role in the story, arc by arc",
+  "Moments from the episodes",
 ];
 export const isNarrative = (heading: string) => NARRATIVES.includes(heading);
 

@@ -8,7 +8,7 @@ is; the reader can correct it before anything is read.
 | A whole story | Not built. The reader is offered a summary, an arc or a character |
 | A summary | Premise, the story so far, main cast and supporting cast |
 | An arc | How it begins, what happens, how it ends |
-| A character | Overview, background, personality, powers, role by arc, relationships, latest status |
+| A character | Overview, background, personality, powers, role by arc, moments from episodes, relationships, latest status |
 
 A section the sources say nothing on is shown as not found. It is never filled in.
 

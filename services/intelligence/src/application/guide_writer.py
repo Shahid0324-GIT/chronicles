@@ -40,6 +40,7 @@ OUTLINES: dict[Kind, tuple[tuple[str, str, str], ...]] = {
         ("personality", "Personality", "temperament, beliefs and appearance"),
         ("abilities", "Abilities and powers", "powers, skills, weapons and their limits"),
         ("arcs", "Role in the story, arc by arc", "what they do, naming the arc when given"),
+        ("moments", "Moments from the episodes", "what they do in each episode, in order"),
         (
             "relationships",
             "Relationships",
@@ -112,7 +113,11 @@ def _listing(sources: list[GuideSource], limit: int = 8000) -> dict[str, str]:
 async def sort_sources(
     about: str, kind: Kind, sources: list[GuideSource], infer: Infer
 ) -> dict[str, list[GuideSource]]:
-    outline = OUTLINES[kind]
+    # Episode summaries are told in episode order in a section of their own, so they
+    # are never shuffled among chapter-by-chapter accounts.
+    episodes = [s for s in sources if kind == "character" and "Episode" in s.heading]
+    sources = [s for s in sources if s not in episodes]
+    outline = [part for part in OUTLINES[kind] if part[0] != "moments"]
     keys = {key for key, _heading, _covers in outline}
     placed: dict[str, dict[int, GuideSource]] = {key: {} for key in keys}
     for start in range(0, len(sources), SORT_BATCH):
@@ -134,7 +139,10 @@ async def sort_sources(
                 for number in group.numbers:
                     if number in known:
                         placed[group.key][number] = known[number]
-    return {key: [found[n] for n in sorted(found)] for key, found in placed.items()}
+    ordered = {key: [found[n] for n in sorted(found)] for key, found in placed.items()}
+    if kind == "character":
+        ordered["moments"] = episodes
+    return ordered
 
 
 def one_telling(sources: list[GuideSource]) -> list[GuideSource]:
@@ -314,7 +322,8 @@ async def write_sections(
             written += kept
             notes += [f"Removed as unsupported: {s}" for s in removed]
             notes += [f"Left out, no source given: {s[:120]}" for s in uncited]
-        sections.append(GuideSection(heading=heading, paragraphs=written[:60]))
+        if written or key != "moments":
+            sections.append(GuideSection(heading=heading, paragraphs=written[:60]))
     return sections, notes
 
 
