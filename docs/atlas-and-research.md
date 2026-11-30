@@ -114,6 +114,8 @@ schema revision; use `alembic current` or `alembic check`.
 
 Default tests use in-memory SQLite with foreign keys, or fake repositories. They do not read
 `DATABASE_URL` or need Docker. SQLite tests do not replace PostgreSQL migration verification.
+One of them, `tests/test_reader_propagation.py`, starts the web app and installed Google Chrome
+against an SQLite file.
 
 For the opt-in PostgreSQL test, create a separate database **once**, from the root:
 
@@ -145,8 +147,8 @@ The test rejects database names without `_test`, creates a uniquely named schema
 Alembic upgrade, seeds twice, reads through API dependencies, downgrades, and removes only that
 schema. It never uses the normal database URL. `alembic check` reads `DATABASE_URL`.
 
-Browser tests need seeded PostgreSQL, the API on port 8000 and installed Google Chrome; the runner
-starts or reuses the web app on port 3000:
+The end-to-end tests need seeded PostgreSQL, the API on port 8000 and installed Google Chrome;
+the runner starts or reuses the web app on port 3000:
 
 ```powershell
 npm run test:e2e --prefix apps/web

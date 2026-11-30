@@ -341,8 +341,10 @@ npm run test --prefix apps/web
 npm run build --prefix apps/web
 ```
 
-Default tests need no database, keys or network. Database and browser tests are described in the
-[atlas and research notes](docs/atlas-and-research.md).
+Default tests need no database or keys. One backend test also starts the web app and Google
+Chrome and takes about a minute, so install the web packages first. It rewrites
+`apps/web/next-env.d.ts`, as building does; do not commit that change. The opt-in database and
+browser tests are described in the [atlas and research notes](docs/atlas-and-research.md).
 
 ## Repository map
 
