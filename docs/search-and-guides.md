@@ -67,12 +67,11 @@ were added to true sentences by hand: details, causes, numbers and swapped peopl
 | One Piece, Skypiea (used to design it) | earlier | 2 of 12 | 3 of 9 | 0 of 71 |
 | | current | 7 of 12 | 9 of 9 | 4 of 71, none removed |
 | Naruto, Land of Waves (different series) | earlier | 1 of 4 | 2 of 9 | 0 of 63 |
-| | current | 1 of 4 | 8 of 9 | 5 of 63, three removed |
+| | current | 1 of 4 | 8 of 9 | 5 of 63, one removed |
 
-On its first run on Naruto the new checker changed 15 true sentences, because one reply left
-every quote empty; asking again in smaller groups and refusing stitched rewrites came from
-that run. Live rewrites then led to the verdict on rewrites, which trades a garbled rewrite for
-two more true sentences removed on Naruto. So Naruto is not an untouched test of those rules. Quieter errors still
+On its first run on Naruto the current checker changed 15 true sentences, because one reply
+left every quote empty; asking again in smaller groups and refusing stitched rewrites came
+from that run, so Naruto is not an untouched test of those two rules. Quieter errors still
 pass, such as calling a man a boy's stepfather when the passage only says he raised him. The
 labels are one reader's, the samples are small, and the models vary between runs. A section
 now costs several times as many calls to check as before.
