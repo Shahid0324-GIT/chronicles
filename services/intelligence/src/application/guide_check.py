@@ -413,8 +413,9 @@ async def _rewrite(
                 "that all of it is stated by the passages: keep everything the passages do "
                 "say, correct who did what to whom, and remove the rest without putting "
                 "anything in its place. A doubt that a passage does support stays. Keep "
-                "the draft's own words wherever the passages support them, and write each "
-                "as one clean sentence, never with an ellipsis. Return an empty text only "
+                "the draft's own words wherever the passages support them. Each result "
+                "must be a complete sentence that says who acts and stands on its own "
+                "once the rest is gone, never with an ellipsis. Return an empty text only "
                 "when nothing in the sentence is supported.",
                 '{"sentences":[{"number":1,"text":""}]}',
                 {
@@ -433,10 +434,11 @@ async def _rewrite(
     for item in reply.sentences:
         text = item.text.strip()
         if item.number in doubts and text and text != draft[item.number].text:
-            # A text stitched together with ellipses is copied pieces, not a sentence.
-            stitched = "..." in text or "…" in text
-            if not stitched and not brings_in(text, draft[item.number].text, shown):
-                accepted[item.number] = text[0].upper() + text[1:]
+            # Opening in lower case marks what is left of a cut sentence, and ellipses
+            # mark copied pieces stitched together. Neither is a sentence.
+            broken = text[0].islower() or "..." in text or "…" in text
+            if not broken and not brings_in(text, draft[item.number].text, shown):
+                accepted[item.number] = text
     return accepted
 
 

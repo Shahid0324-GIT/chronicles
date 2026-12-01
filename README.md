@@ -191,7 +191,7 @@ two minutes; when the daily free allowances run out, a page waits until they res
 - Machine translation can mistake who did what.
 - Writers sometimes add details their sources do not state. On hand-labelled drafts from two arcs
   of different series, the checker caught 8 of 16 errors the writers made and 17 of 18 planted
-  for the test, and changed 10 of 134 true sentences. See
+  for the test, and changed 9 of 134 true sentences. See
   [the check](docs/search-and-guides.md#the-check).
 - Anime-original material is marked only when a page lists it as a whole story with its episodes.
 - No chapter-by-chapter spoiler limit on search pages, only a warning before the page opens.

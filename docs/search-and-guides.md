@@ -64,9 +64,9 @@ were added to true sentences by hand: details, causes, numbers and swapped peopl
 | Arc | Checker | Writer's own errors caught | Planted errors caught | True sentences changed |
 |---|---|---|---|---|
 | One Piece, Skypiea (used to design it) | earlier | 2 of 12 | 3 of 9 | 0 of 71 |
-| | current | 7 of 12 | 9 of 9 | 5 of 71, one of them removed |
+| | current | 7 of 12 | 9 of 9 | 4 of 71, none removed |
 | Naruto, Land of Waves (different series) | earlier | 1 of 4 | 2 of 9 | 0 of 63 |
-| | current | 1 of 4 | 8 of 9 | 5 of 63 |
+| | current | 1 of 4 | 8 of 9 | 5 of 63, one removed |
 
 On its first run on Naruto the current checker changed 15 true sentences, because one reply
 left every quote empty; asking again in smaller groups and refusing stitched rewrites came

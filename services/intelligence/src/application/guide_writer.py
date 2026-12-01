@@ -220,7 +220,8 @@ async def write_part(
             uncited.append(paragraph.text.strip())
     checked = await supported(drafted, window, infer)
     notes = [f"Removed as unsupported: {s}" for s in checked.removed]
-    notes += [f"Reworded to match the sources: {was} → {now}" for was, now in checked.reworded]
+    # The new wording is on the page; the note keeps what the draft had said.
+    notes += [f"Reworded to match the sources. The draft said: {s}" for s, _now in checked.reworded]
     notes += [f"Left out, no source given: {s[:120]}" for s in uncited]
     return checked.paragraphs, notes
 

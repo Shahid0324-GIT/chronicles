@@ -1021,6 +1021,7 @@ async def test_a_rewrite_may_not_bring_in_anything_of_its_own() -> None:
         "Wren rows across the marsh and sells the lamp.",
         "Wren rows across the marsh at night on 7 boats.",
         "Wren rows across the marsh... finds the missing lamp.",
+        "finding the missing lamp across the marsh.",
     ):
         infer = replies(Breakdown=UNQUOTED, Rewrites={"sentences": [{"number": 1, "text": text}]})
         draft = GuideParagraph(text=INVENTED, cites=[1])
