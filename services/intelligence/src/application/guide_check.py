@@ -8,16 +8,17 @@ questioned three ways, a few at a time:
 2. every claim in it, each needing words copied from a passage, which code looks up;
 3. the parts a first reading finds no passage for, each then settled the same way.
 
-A doubted sentence is rewritten from its passages, which keeps what is true. Code accepts a
-rewrite only if it brings in no word or figure of its own. Where there is no rewrite to
-accept, the sentence stays as it was only when words proving it can be copied, and is
-removed otherwise. None of this is proof: a page stays a draft.
+A doubted sentence is rewritten from its passages, which keeps what is true. A rewrite is
+accepted only if it brings in no word or figure of its own, which code checks, and then
+passes a verdict; one refused is tried once more. Where there is no rewrite to accept, the
+sentence stays as it was only when words proving it can be copied, and is removed otherwise.
+None of this is proof: a page stays a draft.
 """
 
 import json
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import Field
 
@@ -36,6 +37,8 @@ SETTLED = 60
 DOUBTS = 8
 # Doubted sentences rewritten in one call, so a long section never overfills a reply.
 REWRITTEN = 20
+# Tries at rewriting a sentence before it must be proven as it stands.
+ATTEMPTS = 2
 # A copied span shorter than this many words proves little.
 SPAN = 6
 # Share of a sentence's longer words that the copied words must contain.
@@ -448,6 +451,36 @@ async def _rewrite(
     return accepted
 
 
+async def _mend(
+    draft: Draft, doubts: dict[int, list[str]], sources: list[GuideSource], infer: Infer
+) -> dict[int, str]:
+    """Rewrites that also pass a verdict, trying again once with its objection.
+
+    A mended sentence can join its own words wrongly, which no word check would see.
+    """
+    accepted: dict[int, str] = {}
+    waiting = dict(doubts)
+    for _attempt in range(ATTEMPTS):
+        numbers = list(waiting)
+        offered: dict[int, str] = {}
+        for start in range(0, len(numbers), REWRITTEN):
+            batch = {n: waiting[n] for n in numbers[start : start + REWRITTEN]}
+            offered |= await _rewrite(draft, batch, sources, infer)
+        if not offered:
+            break
+        mended = {n: replace(draft[n], text=text) for n, text in offered.items()}
+        objections = await _verdicts(mended, sources, infer)
+        accepted |= {n: text for n, text in offered.items() if n not in objections}
+        # The newest objection goes first, so it is among the doubts passed on.
+        waiting = {
+            n: [f"A rewrite '{offered[n]}' was refused: {found[0]}", *waiting[n]]
+            for n, found in objections.items()
+        }
+        if not waiting:
+            break
+    return accepted
+
+
 async def _prove(
     draft: Draft, doubts: dict[int, list[str]], sources: list[GuideSource], infer: Infer
 ) -> dict[int, list[int]]:
@@ -504,11 +537,7 @@ async def supported(
         for number, found in (await question(draft, sources, infer)).items():
             doubts[number] = list(dict.fromkeys([*doubts.get(number, []), *found]))
     doubts = dict(sorted(doubts.items()))
-    rewritten: dict[int, str] = {}
-    waiting = list(doubts)
-    for start in range(0, len(waiting), REWRITTEN):
-        batch = {n: doubts[n] for n in waiting[start : start + REWRITTEN]}
-        rewritten |= await _rewrite(draft, batch, sources, infer)
+    rewritten = await _mend(draft, doubts, sources, infer)
     left = {n: d for n, d in doubts.items() if n not in rewritten}
     held = await _prove(draft, left, sources, infer) if left else {}
     removed = {n for n in left if n not in held}
