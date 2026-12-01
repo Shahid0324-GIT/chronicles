@@ -1,15 +1,23 @@
-"""Check drafted sentences against the passages they were written from.
+"""Check drafted sentences against the passages they were written from, and mend them.
 
-A sentence is removed only when two separate questions go against it. First, every
-sentence is given its own verdict. Then, for each one judged unsupported, a second
-call is asked to copy out the words that state it, and code confirms those words are
-really in a passage and cover the sentence's figures. One small model answering one
-question once removed many true sentences, sometimes every sentence of a section.
-Neither question is proof: a page stays a draft.
+One "is this supported?" question over a whole section passed inventions: a model asked to
+approve twenty sentences, with nothing to show for it, approves them. So a sentence is now
+questioned three ways, a few at a time:
+
+1. a verdict on every sentence;
+2. every claim in it, each needing words copied from a passage, which code looks up;
+3. the parts a first reading finds no passage for, each then settled the same way.
+
+A doubted sentence is rewritten from its passages, which keeps what is true. Code accepts a
+rewrite only if it brings in no word or figure of its own. Where there is no rewrite to
+accept, the sentence stays as it was only when words proving it can be copied, and is
+removed otherwise. None of this is proof: a page stays a draft.
 """
 
 import json
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 
 from pydantic import Field
 
@@ -17,6 +25,17 @@ from src.application.guide import GuideParagraph, GuideSource
 from src.application.knowledge_presentation import Infer
 from src.application.research_contracts import StructuredModel
 
+# Sentences questioned together. More per question lets inventions through again.
+GROUP = 10
+# Passages either side of the cited ones that are shown with them.
+NEAR = 1
+# Claims from which a reply with hardly any quotes counts as no answer.
+UNANSWERED_FROM = 5
+# Suspect parts settled in one call, and doubts passed on about one sentence.
+SETTLED = 60
+DOUBTS = 8
+# Doubted sentences rewritten in one call, so a long section never overfills a reply.
+REWRITTEN = 20
 # A copied span shorter than this many words proves little.
 SPAN = 6
 # Share of a sentence's longer words that the copied words must contain.
@@ -27,6 +46,13 @@ NOT_NAMES = set(
     "although because since but and or if once upon following however meanwhile finally "
     "she he they it her his their this that these those there one two chapter episode arc "
     "season volume part".split()
+)
+# Words that carry no claim, so a rewrite may add them to hold a sentence together.
+LINKING = set(
+    "the a an and or but of to in on at by as for with from into onto over under after before "
+    "when while then than that this these those their his her its they them he she it is are "
+    "was were be been being who whom which where whose also only just still even more most "
+    "both each all any some during through between against until once upon whether".split()
 )
 
 
@@ -40,6 +66,48 @@ class Verdicts(StructuredModel):
     verdicts: list[Verdict] = Field(default_factory=list, max_length=80)
 
 
+class Claim(StructuredModel):
+    claim: str = Field(max_length=400)
+    quote: str = Field(default="", max_length=600)
+
+
+class Claimed(StructuredModel):
+    number: int
+    claims: list[Claim] = Field(default_factory=list, max_length=40)
+
+
+class Breakdown(StructuredModel):
+    sentences: list[Claimed] = Field(default_factory=list, max_length=40)
+
+
+class Additions(StructuredModel):
+    number: int
+    added: list[str] = Field(default_factory=list, max_length=12)
+
+
+class Review(StructuredModel):
+    sentences: list[Additions] = Field(default_factory=list, max_length=40)
+
+
+class Suspect(StructuredModel):
+    number: int
+    verdict: str = Field(default="", max_length=20)
+    quote: str = Field(default="", max_length=600)
+
+
+class Suspects(StructuredModel):
+    items: list[Suspect] = Field(default_factory=list, max_length=80)
+
+
+class Rewritten(StructuredModel):
+    number: int
+    text: str = Field(default="", max_length=900)
+
+
+class Rewrites(StructuredModel):
+    sentences: list[Rewritten] = Field(default_factory=list, max_length=40)
+
+
 class Proof(StructuredModel):
     number: int
     quote: str = Field(default="", max_length=900)
@@ -49,13 +117,35 @@ class Proofs(StructuredModel):
     proofs: list[Proof] = Field(default_factory=list, max_length=80)
 
 
+@dataclass
+class Checked:
+    paragraphs: list[GuideParagraph]
+    removed: list[str] = field(default_factory=list)
+    # (as drafted, as it now reads)
+    reworded: list[tuple[str, str]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Sentence:
+    paragraph: int
+    text: str
+    cites: tuple[int, ...]
+
+
+Draft = dict[int, Sentence]
+
+
 def sentences(text: str) -> list[str]:
     parts: list[str] = []
     # A sentence ends at its punctuation, or at a quote closing just after it.
     ending = r"(?:(?<=[.!?])|(?<=[.!?][\"”])) +(?=[A-Z\"“])"
     for part in re.split(ending, text.strip()):
-        # An initial or a title before a name does not end a sentence.
-        if parts and re.search(r"\b(?:[A-Z]|Mr|Mrs|Ms|Dr|St|Sir|Lt|Capt)\.$", parts[-1]):
+        # An initial or a title before a name does not end a sentence, and neither
+        # does punctuation inside a quoted title.
+        if parts and (
+            re.search(r"\b(?:[A-Z]|Mr|Mrs|Ms|Dr|St|Sir|Lt|Capt)\.$", parts[-1])
+            or parts[-1].count('"') % 2
+        ):
             parts[-1] += " " + part
         elif part:
             parts.append(part)
@@ -68,6 +158,10 @@ def listing(sources: list[GuideSource], limit: int = 8000) -> dict[str, str]:
 
 def _words(text: str) -> list[str]:
     return re.findall(r"\w+", text.casefold())
+
+
+def _plain(text: str) -> str:
+    return " ".join(_words(text))
 
 
 def _names(text: str) -> list[str]:
@@ -114,76 +208,310 @@ def proven(sentence: str, quote: str, sources: list[GuideSource]) -> int | None:
     return None
 
 
-async def supported(
-    paragraphs: list[GuideParagraph], sources: list[GuideSource], infer: Infer
-) -> tuple[list[GuideParagraph], list[str]]:
-    """The paragraphs and the sentences removed from them.
+def _stem(word: str) -> str:
+    """A word's opening letters without a common ending, so another form is not new."""
+    return re.sub(r"(?<=\w{3})(?:ing|ed|es|s)$", "", word)[:5]
 
-    ``sources`` is everything the writer was shown, so a sentence is not lost because
-    its paragraph listed too few passages; a passage that proves one is then cited.
-    """
-    numbered: dict[int, tuple[int, str]] = {}
-    for index, paragraph in enumerate(paragraphs):
-        for sentence in sentences(paragraph.text):
-            numbered[len(numbered) + 1] = (index, sentence)
-    if not numbered:
-        return [], []
-    shown = listing(sources)
+
+def brings_in(rewrite: str, original: str, sources: list[GuideSource]) -> list[str]:
+    """Words and figures of a rewrite that neither the sentence nor a passage has."""
+    known = f"{original} " + " ".join(f"{s.heading} {s.text}" for s in sources)
+    stems = {_stem(w) for w in _words(known)}
+    figures = set(re.findall(r"\d+", known))
+    new = [
+        w
+        for w in re.findall(r"[^\W\d_]+", rewrite.casefold())
+        if len(w) > 2 and w not in LINKING and _stem(w) not in stems
+    ]
+    return new + [f for f in re.findall(r"\d+", rewrite) if f not in figures]
+
+
+def _quoted(quote: str, sources: list[GuideSource]) -> bool:
+    """Whether the words are in one passage, allowing for a gap marked with an ellipsis."""
+    pieces = [p for p in (_plain(part) for part in re.split(r"\.\.\.|…", quote)) if p]
+    return bool(pieces) and any(
+        all(piece in _plain(f"{s.heading} {s.text}") for piece in pieces) for s in sources
+    )
+
+
+def _near(draft: Draft, numbers: list[int], sources: list[GuideSource]) -> list[GuideSource]:
+    """The passages some sentences cite, with their neighbours."""
+    wanted = {c + d for n in numbers for c in draft[n].cites for d in range(-NEAR, NEAR + 1)}
+    return sorted((s for s in sources if s.number in wanted), key=lambda s: s.number)
+
+
+def _groups(
+    draft: Draft, sources: list[GuideSource]
+) -> Iterator[tuple[list[int], list[GuideSource]]]:
+    numbers = list(draft)
+    for start in range(0, len(numbers), GROUP):
+        group = numbers[start : start + GROUP]
+        yield group, _near(draft, group, sources)
+
+
+def _ask(question: str, shape: str, data: object) -> str:
+    return f"{question}\nReturn only JSON: {shape}\n" + json.dumps(data, ensure_ascii=False)
+
+
+async def _verdicts(draft: Draft, sources: list[GuideSource], infer: Infer) -> dict[int, list[str]]:
     reply = Verdicts.model_validate(
         await infer(
-            "Check each numbered sentence of a draft against the sources. A sentence is "
-            "supported when the sources state or clearly show it, however it is worded. "
-            "It is not supported when a source says otherwise, when it gets who did what "
-            "wrong, or when no source says it. Check each action in a sentence on its own, "
-            "who does it and to whom: one wrong action makes the sentence unsupported. "
-            "Give a verdict for every sentence, with the problem in a few words when it "
-            "is not supported.\n"
-            'Return only JSON: {"verdicts":[{"number":1,"supported":true,"problem":""}]}\n'
-            + json.dumps(
-                {"sentences": {str(n): s for n, (_i, s) in numbered.items()}, "sources": shown},
-                ensure_ascii=False,
+            _ask(
+                "Check each numbered sentence of a draft against the sources. A sentence is "
+                "supported when the sources state or clearly show it, however it is worded. "
+                "It is not supported when a source says otherwise, when it gets who did what "
+                "wrong, or when no source says it. Check each action in a sentence on its "
+                "own, who does it and to whom: one wrong action makes the sentence "
+                "unsupported. Give a verdict for every sentence, with the problem in a few "
+                "words when it is not supported.",
+                '{"verdicts":[{"number":1,"supported":true,"problem":""}]}',
+                {
+                    "sentences": {str(n): s.text for n, s in draft.items()},
+                    "sources": listing(sources),
+                },
             ),
             Verdicts,
             "verification",
         )
     )
-    doubted = {v.number: v.problem for v in reply.verdicts if not v.supported}
-    doubted = {n: p for n, p in doubted.items() if n in numbered}
-    extra: dict[int, set[int]] = {}
-    if doubted:
-        second = Proofs.model_validate(
+    return {v.number: [v.problem] for v in reply.verdicts if not v.supported and v.number in draft}
+
+
+async def _claims(
+    draft: Draft, numbers: list[int], shown: list[GuideSource], infer: Infer
+) -> list[tuple[int, Claim]]:
+    reply = Breakdown.model_validate(
+        await infer(
+            _ask(
+                "Break each numbered sentence into every separate thing it claims, "
+                "including each description, cause, result, time, number and name. For "
+                'each claim copy into "quote" the words of one passage that state it, '
+                "letter for letter. Leave the quote empty when no passage states it, or "
+                "states it differently, even if you know it from elsewhere.",
+                '{"sentences":[{"number":1,"claims":[{"claim":"","quote":""}]}]}',
+                {
+                    "sentences": {str(n): draft[n].text for n in numbers},
+                    "passages": listing(shown),
+                },
+            ),
+            Breakdown,
+            "verification",
+        )
+    )
+    return [
+        (item.number, claim)
+        for item in reply.sentences
+        if item.number in numbers
+        for claim in item.claims
+    ]
+
+
+async def _unquoted_claims(
+    draft: Draft, sources: list[GuideSource], infer: Infer
+) -> dict[int, list[str]]:
+    """Claims for which no passage words were found."""
+    found: dict[int, list[str]] = {}
+    for numbers, shown in _groups(draft, sources):
+        answers = await _claims(draft, numbers, shown, infer)
+        quoted = sum(_quoted(claim.quote, shown) for _n, claim in answers)
+        if len(numbers) > 1 and len(answers) >= UNANSWERED_FROM and quoted < len(answers) / 5:
+            # Claims listed with next to no quotes mean the question went unanswered,
+            # not that a whole group of sentences was invented. Ask about fewer at once.
+            half = len(numbers) // 2
+            answers = []
+            for part in (numbers[:half], numbers[half:]):
+                answers += await _claims(draft, part, _near(draft, part, sources), infer)
+        for number, claim in answers:
+            if not _quoted(claim.quote, _near(draft, numbers, sources)):
+                found.setdefault(number, []).append(claim.claim)
+    return found
+
+
+async def _unsettled_parts(
+    draft: Draft, sources: list[GuideSource], infer: Infer
+) -> dict[int, list[str]]:
+    """Parts a first reading found no passage for, and a second could not settle."""
+    suspects: list[tuple[int, str]] = []
+    for numbers, shown in _groups(draft, sources):
+        reply = Review.model_validate(
             await infer(
+                _ask(
+                    "You are checking a draft against the passages it was written from. "
+                    "Take each numbered sentence apart and compare every detail with the "
+                    "passages: who does what to whom, descriptions, causes, results, times, "
+                    'numbers and names. Copy into "added" each shortest part of the sentence '
+                    "that the passages do not state, or state differently. Wording that only "
+                    "rephrases a passage is not added. Something you know from elsewhere is "
+                    "still added when no passage here says it. Answer for every sentence, "
+                    'with "added": [] when nothing is.',
+                    '{"sentences":[{"number":1,"added":[""]}]}',
+                    {
+                        "sentences": {str(n): draft[n].text for n in numbers},
+                        "passages": listing(shown),
+                    },
+                ),
+                Review,
+                "verification",
+            )
+        )
+        for item in reply.sentences:
+            if item.number in numbers:
+                whole = _plain(draft[item.number].text)
+                suspects += [
+                    (item.number, part)
+                    for part in item.added
+                    if _plain(part) and _plain(part) in whole
+                ]
+    found: dict[int, list[str]] = {}
+    for start in range(0, len(suspects), SETTLED):
+        batch = suspects[start : start + SETTLED]
+        shown = _near(draft, [n for n, _part in batch], sources)
+        answers = Suspects.model_validate(
+            await infer(
+                _ask(
+                    "A first reader suspects that each numbered part of a draft sentence is "
+                    'not in the passages. Settle each one. Answer "same" when a passage says '
+                    "the same thing about the same people, in these or other words, and copy "
+                    'those passage words into "quote". Answer "added" when no passage says '
+                    "it, when a passage says it of someone else, or when it gives a reason, "
+                    "result, description, number or name that no passage gives. A part you "
+                    "know to be true from elsewhere is still added.",
+                    '{"items":[{"number":1,"verdict":"same","quote":""}]}',
+                    {
+                        "parts": {
+                            str(i): {"sentence": draft[n].text, "part": part}
+                            for i, (n, part) in enumerate(batch, 1)
+                        },
+                        "passages": listing(shown),
+                    },
+                ),
+                Suspects,
+                "verification",
+            )
+        )
+        settled = {
+            item.number
+            for item in answers.items
+            if item.verdict.casefold() == "same" and _quoted(item.quote, shown)
+        }
+        for i, (number, part) in enumerate(batch, 1):
+            if i not in settled:
+                found.setdefault(number, []).append(part)
+    return found
+
+
+async def _rewrite(
+    draft: Draft, doubts: dict[int, list[str]], sources: list[GuideSource], infer: Infer
+) -> dict[int, str]:
+    """New wordings that bring in nothing of their own, for the doubted sentences."""
+    shown = _near(draft, list(doubts), sources)
+    reply = Rewrites.model_validate(
+        await infer(
+            _ask(
+                "Each numbered sentence of a draft may say more than the passages do; "
+                "'doubts' lists the parts nothing was found to support. Rewrite each so "
+                "that all of it is stated by the passages: keep everything the passages do "
+                "say, correct who did what to whom, and remove the rest without putting "
+                "anything in its place. A doubt that a passage does support stays. Keep "
+                "the draft's own words wherever the passages support them, and write each "
+                "as one clean sentence, never with an ellipsis. Return an empty text only "
+                "when nothing in the sentence is supported.",
+                '{"sentences":[{"number":1,"text":""}]}',
+                {
+                    "sentences": {
+                        str(n): {"sentence": draft[n].text, "doubts": doubts[n][:DOUBTS]}
+                        for n in doubts
+                    },
+                    "passages": listing(shown),
+                },
+            ),
+            Rewrites,
+            "verification",
+        )
+    )
+    accepted: dict[int, str] = {}
+    for item in reply.sentences:
+        text = item.text.strip()
+        if item.number in doubts and text and text != draft[item.number].text:
+            # A text stitched together with ellipses is copied pieces, not a sentence.
+            stitched = "..." in text or "…" in text
+            if not stitched and not brings_in(text, draft[item.number].text, shown):
+                accepted[item.number] = text[0].upper() + text[1:]
+    return accepted
+
+
+async def _prove(
+    draft: Draft, doubts: dict[int, list[str]], sources: list[GuideSource], infer: Infer
+) -> dict[int, int]:
+    """For doubted sentences, the passage that holds words stating them, if any does."""
+    reply = Proofs.model_validate(
+        await infer(
+            _ask(
                 "For each numbered sentence, copy from the sources the exact words that "
                 "state it: the same people doing the same things to the same people, at the "
                 "same time. Copy one unbroken span of 6 to 60 words, letter for letter. "
                 "Leave the quote empty when the sources do not say it or say something "
                 "different, even if they discuss the same subject. A first reader's "
-                "objection is given; decide for yourself.\n"
-                'Return only JSON: {"proofs":[{"number":1,"quote":""}]}\n'
-                + json.dumps(
-                    {
-                        "sentences": {
-                            str(n): {"sentence": numbered[n][1], "objection": problem[:200]}
-                            for n, problem in doubted.items()
-                        },
-                        "sources": shown,
+                "objection is given; decide for yourself.",
+                '{"proofs":[{"number":1,"quote":""}]}',
+                {
+                    "sentences": {
+                        str(n): {"sentence": draft[n].text, "objection": "; ".join(doubts[n])[:200]}
+                        for n in doubts
                     },
-                    ensure_ascii=False,
-                ),
-                Proofs,
-                "verification",
-            )
+                    "sources": listing(sources),
+                },
+            ),
+            Proofs,
+            "verification",
         )
-        for proof in second.proofs:
-            if proof.number in doubted:
-                holder = proven(numbered[proof.number][1], proof.quote, sources)
-                if holder is not None:
-                    del doubted[proof.number]
-                    extra.setdefault(numbered[proof.number][0], set()).add(holder)
+    )
+    held: dict[int, int] = {}
+    for proof in reply.proofs:
+        if proof.number in doubts:
+            holder = proven(draft[proof.number].text, proof.quote, sources)
+            if holder is not None:
+                held[proof.number] = holder
+    return held
+
+
+async def supported(
+    paragraphs: list[GuideParagraph], sources: list[GuideSource], infer: Infer
+) -> Checked:
+    """The paragraphs as their passages support them, with what was changed.
+
+    ``sources`` is everything the writer was shown, so a sentence is not lost because
+    its paragraph listed too few passages; a passage that proves one is then cited.
+    """
+    draft: Draft = {}
+    for index, paragraph in enumerate(paragraphs):
+        for text in sentences(paragraph.text):
+            draft[len(draft) + 1] = Sentence(index, text, tuple(paragraph.cites))
+    if not draft:
+        return Checked([])
+    doubts: dict[int, list[str]] = {}
+    for question in (_verdicts, _unsettled_parts, _unquoted_claims):
+        for number, found in (await question(draft, sources, infer)).items():
+            doubts[number] = list(dict.fromkeys([*doubts.get(number, []), *found]))
+    doubts = dict(sorted(doubts.items()))
+    rewritten: dict[int, str] = {}
+    waiting = list(doubts)
+    for start in range(0, len(waiting), REWRITTEN):
+        batch = {n: doubts[n] for n in waiting[start : start + REWRITTEN]}
+        rewritten |= await _rewrite(draft, batch, sources, infer)
+    left = {n: d for n, d in doubts.items() if n not in rewritten}
+    held = await _prove(draft, left, sources, infer) if left else {}
+    removed = {n for n in left if n not in held}
+
     kept: list[GuideParagraph] = []
     for index, paragraph in enumerate(paragraphs):
-        text = " ".join(s for n, (i, s) in numbered.items() if i == index and n not in doubted)
+        mine = [n for n, s in draft.items() if s.paragraph == index]
+        text = " ".join(rewritten.get(n, draft[n].text) for n in mine if n not in removed)
         if text:
-            cites = [*paragraph.cites, *sorted(extra.get(index, set()) - set(paragraph.cites))]
-            kept.append(GuideParagraph(text=text[:3000], cites=cites[:20]))
-    return kept, [s for n, (_i, s) in numbered.items() if n in doubted]
+            extra = sorted({held[n] for n in mine if n in held} - set(paragraph.cites))
+            kept.append(GuideParagraph(text=text[:3000], cites=[*paragraph.cites, *extra][:20]))
+    return Checked(
+        kept,
+        [draft[n].text for n in sorted(removed)],
+        [(draft[n].text, rewritten[n]) for n in sorted(rewritten)],
+    )

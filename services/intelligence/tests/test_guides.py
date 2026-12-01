@@ -26,7 +26,7 @@ from src.application.guide import (
 )
 from src.application.guide_adaptation import adaptation_pages, added_stories, separate_added
 from src.application.guide_builder import build_guide
-from src.application.guide_check import proven, supported
+from src.application.guide_check import brings_in, proven, sentences, supported
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
 from src.application.guide_research import (
     Passage,
@@ -223,6 +223,8 @@ async def model(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
                 ]
             }
         )
+    if name in ("Review", "Breakdown", "Rewrites"):
+        return schema.model_validate({})
     raise AssertionError(name)
 
 
@@ -923,19 +925,22 @@ def passage(number: int, text: str) -> GuideSource:
 
 
 def checker(quotes: dict[int, str]) -> Any:
-    """A first reader that doubts everything, then offers these quotes."""
+    """A first reader that doubts everything, rewrites nothing, then offers these quotes."""
     asked: list[str] = []
 
     async def infer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        assert task == "verification"
         asked.append(schema.__name__)
         if schema.__name__ == "Verdicts":
             numbers = data_of(prompt)["sentences"]
             return schema.model_validate(
                 {"verdicts": [{"number": int(n), "supported": False} for n in numbers]}
             )
-        return schema.model_validate(
-            {"proofs": [{"number": n, "quote": q} for n, q in quotes.items()]}
-        )
+        if schema.__name__ == "Proofs":
+            return schema.model_validate(
+                {"proofs": [{"number": n, "quote": q} for n, q in quotes.items()]}
+            )
+        return schema.model_validate({})
 
     infer.asked = asked  # type: ignore[attr-defined]
     return infer
@@ -946,11 +951,11 @@ async def test_a_sentence_proven_by_real_words_survives_a_wrong_verdict() -> Non
     sources = [passage(1, "Nothing here."), passage(2, MARSH)]
     draft = GuideParagraph(text="Wren rows across the marsh and finds the lamp.", cites=[1])
     infer = checker({1: "Wren rows across the marsh at night and finds the missing lamp"})
-    kept, removed = await supported([draft], sources, infer)
-    assert ([p.text for p in kept], removed) == ([draft.text], [])
+    checked = await supported([draft], sources, infer)
+    assert ([p.text for p in checked.paragraphs], checked.removed) == ([draft.text], [])
     # The passage that proves it is cited from then on.
-    assert kept[0].cites == [1, 2]
-    assert infer.asked == ["Verdicts", "Proofs"]
+    assert checked.paragraphs[0].cites == [1, 2]
+    assert infer.asked == ["Verdicts", "Review", "Breakdown", "Rewrites", "Proofs"]
 
 
 @pytest.mark.asyncio
@@ -964,8 +969,8 @@ async def test_invented_unrelated_or_short_quotes_prove_nothing() -> None:
         "",
     ):
         draft = GuideParagraph(text=claim, cites=[1])
-        kept, removed = await supported([draft], sources, checker({1: quote}))
-        assert (kept, removed) == ([], [claim]), quote
+        checked = await supported([draft], sources, checker({1: quote}))
+        assert (checked.paragraphs, checked.removed) == ([], [claim]), quote
     wrong_figure = "In Chapter 7, Wren rows across the marsh and finds the missing lamp."
     quote = "Wren rows across the marsh at night and finds the missing lamp"
     assert proven(wrong_figure, quote, sources) is None
@@ -973,14 +978,96 @@ async def test_invented_unrelated_or_short_quotes_prove_nothing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_draft_with_no_doubts_is_checked_once() -> None:
+async def test_a_draft_with_no_doubts_is_left_alone() -> None:
+    asked: list[str] = []
+
     async def agree(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
-        assert schema.__name__ == "Verdicts"
-        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+        asked.append(schema.__name__)
+        return schema.model_validate({})
 
     draft = GuideParagraph(text="Wren rows. She waits.", cites=[1])
-    kept, removed = await supported([draft], [passage(1, MARSH)], agree)
-    assert (kept[0].text, removed) == ("Wren rows. She waits.", [])
+    checked = await supported([draft], [passage(1, MARSH)], agree)
+    assert (checked.paragraphs, checked.removed, checked.reworded) == ([draft], [], [])
+    assert asked == ["Verdicts", "Review", "Breakdown"]
+
+
+def replies(**answers: Any) -> Any:
+    """A checker that gives each question its answer, and nothing to the others."""
+
+    async def infer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        answer = answers.get(schema.__name__, {})
+        return schema.model_validate(answer(prompt) if callable(answer) else answer)
+
+    return infer
+
+
+INVENTED = "Wren rows across the marsh and turns the lamp to stone."
+UNQUOTED = {"sentences": [{"number": 1, "claims": [{"claim": "turns the lamp to stone"}]}]}
+
+
+@pytest.mark.asyncio
+async def test_a_claim_without_passage_words_is_rewritten_from_the_passages() -> None:
+    mended = "Wren rows across the marsh at night and finds the missing lamp."
+    infer = replies(Breakdown=UNQUOTED, Rewrites={"sentences": [{"number": 1, "text": mended}]})
+    draft = GuideParagraph(text=INVENTED, cites=[1])
+    checked = await supported([draft], [passage(1, MARSH)], infer)
+    assert [p.text for p in checked.paragraphs] == [mended]
+    assert (checked.reworded, checked.removed) == ([(INVENTED, mended)], [])
+
+
+@pytest.mark.asyncio
+async def test_a_rewrite_may_not_bring_in_anything_of_its_own() -> None:
+    for text in (
+        "Wren rows across the marsh and sells the lamp.",
+        "Wren rows across the marsh at night on 7 boats.",
+        "Wren rows across the marsh... finds the missing lamp.",
+    ):
+        infer = replies(Breakdown=UNQUOTED, Rewrites={"sentences": [{"number": 1, "text": text}]})
+        draft = GuideParagraph(text=INVENTED, cites=[1])
+        checked = await supported([draft], [passage(1, MARSH)], infer)
+        # With no acceptable rewrite and no words proving the sentence, it goes.
+        assert (checked.paragraphs, checked.removed) == ([], [INVENTED]), text
+    assert brings_in("Wren found lamps.", "Wren finds a lamp.", [passage(1, MARSH)]) == ["found"]
+
+
+@pytest.mark.asyncio
+async def test_a_suspect_part_is_cleared_only_by_words_a_passage_holds() -> None:
+    review = {"sentences": [{"number": 1, "added": ["finds the lamp", "not in the sentence"]}]}
+    draft = GuideParagraph(text="Wren rows out and finds the lamp.", cites=[1])
+    for quote, doubted in (("finds the missing lamp", False), ("finds a golden lamp", True)):
+        seen: list[Any] = []
+
+        def settle(prompt: str, quote: str = quote, seen: list[Any] = seen) -> Any:
+            seen.append(data_of(prompt)["parts"])
+            return {"items": [{"number": 1, "verdict": "same", "quote": quote}]}
+
+        infer = replies(Review=review, Suspects=settle)
+        checked = await supported([draft], [passage(1, MARSH)], infer)
+        assert [p["part"] for p in seen[0].values()] == ["finds the lamp"]
+        assert bool(checked.removed) is doubted, quote
+
+
+@pytest.mark.asyncio
+async def test_claims_listed_with_no_quotes_are_asked_again_in_smaller_groups() -> None:
+    asked: list[int] = []
+
+    def breakdown(prompt: str) -> Any:
+        numbers = [int(n) for n in data_of(prompt)["sentences"]]
+        asked.append(len(numbers))
+        # The first, large question comes back with every quote empty.
+        quote = "" if len(asked) == 1 else "Wren rows across the marsh...finds the missing lamp"
+        claims = [{"claim": "Wren rows", "quote": quote}]
+        return {"sentences": [{"number": n, "claims": claims} for n in numbers]}
+
+    draft = GuideParagraph(text=" ".join(["Wren rows."] * 6), cites=[1])
+    checked = await supported([draft], [passage(1, MARSH)], replies(Breakdown=breakdown))
+    assert asked == [6, 3, 3]
+    assert (checked.removed, checked.reworded) == ([], [])
+
+
+def test_punctuation_inside_a_quoted_title_does_not_end_a_sentence() -> None:
+    text = 'The episode "Off to Sea!! A Finale!" ends it. Wren leaves.'
+    assert sentences(text) == ['The episode "Off to Sea!! A Finale!" ends it.', "Wren leaves."]
 
 
 def test_a_quote_about_swapped_people_proves_nothing() -> None:
@@ -1182,7 +1269,8 @@ def stopping_writer(asked: list[str], first: Any) -> Any:
             used = numbers if "leaving none out" in prompt else first(numbers)
             paragraph = {"text": f"Night {used[0]}.", "sources": used}
             return schema.model_validate({"paragraphs": [paragraph]})
-        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+        # The checker is satisfied.
+        return schema.model_validate({})
 
     return write
 
@@ -1378,7 +1466,7 @@ async def test_an_arc_page_marks_what_the_adaptation_added() -> None:
             numbers = [int(n) for n in data_of(prompt)["sources"]]
             paragraph = {"text": "Wren sails on.", "sources": numbers}
             return schema.model_validate({"paragraphs": [paragraph]})
-        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+        return schema.model_validate({})
 
     guide = await build_guide(
         "arc",

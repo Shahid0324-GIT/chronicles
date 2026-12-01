@@ -171,10 +171,6 @@ def _windows(sources: list[GuideSource]) -> list[list[GuideSource]]:
     return windows
 
 
-def _length(paragraphs: list[GuideParagraph]) -> int:
-    return sum(len(p.text) for p in paragraphs)
-
-
 async def write_part(
     about: str,
     heading: str,
@@ -189,61 +185,44 @@ async def write_part(
     ``earlier`` is the page so far, which is not to be told again; ``None`` allows it.
     """
     offered = {s.number for s in window}
-
-    async def attempt(rejected: list[str]) -> tuple[list[GuideParagraph], list[str], list[str]]:
-        request: dict[str, object] = {"sources": listing(window)}
-        if earlier is not None:
-            request = {
-                "already_written": " ".join(p.text for p in earlier)[-2500:],
-                **request,
-            }
-        if rejected:
-            request["rejected"] = " ".join(rejected)[:2000]
-        draft = SectionDraft.model_validate(
-            await infer(
-                f"Write the '{heading}' section of a page about {about}. It covers "
-                f"{covers}, and nothing that belongs elsewhere on the page. Write "
-                "clear connected prose in English, in your own words, with as much "
-                "concrete detail as the sources give. Name each person the first "
-                "time. Every paragraph lists the source numbers it uses. Return no "
-                "paragraphs when the sources say nothing on this."
-                + (
-                    ""
-                    if earlier is None
-                    else " Do not retell what is already written elsewhere on the page."
-                )
-                + extra
-                + (
-                    " The rejected sentences were not supported as worded: say only "
-                    "the parts the sources do support."
-                    if rejected
-                    else ""
-                )
-                + '\nReturn only JSON: {"paragraphs":[{"text":"","sources":[1]}]}\n'
-                + json.dumps(request, ensure_ascii=False),
-                SectionDraft,
-                "presentation",
+    request: dict[str, object] = {"sources": listing(window)}
+    if earlier is not None:
+        request = {"already_written": " ".join(p.text for p in earlier)[-2500:], **request}
+    draft = SectionDraft.model_validate(
+        await infer(
+            f"Write the '{heading}' section of a page about {about}. It covers "
+            f"{covers}, and nothing that belongs elsewhere on the page. Write "
+            "clear connected prose in English, in your own words, with as much "
+            "concrete detail as the sources give and none that they do not: add no "
+            "description, reason, result, number or title of your own, and when a "
+            "source only says that something is learned or discussed, do not say what "
+            "it was. Name people as the sources name them. Every paragraph lists the "
+            "source numbers it uses. Return no paragraphs when the sources say nothing "
+            "on this."
+            + (
+                ""
+                if earlier is None
+                else " Do not retell what is already written elsewhere on the page."
             )
+            + extra
+            + '\nReturn only JSON: {"paragraphs":[{"text":"","sources":[1]}]}\n'
+            + json.dumps(request, ensure_ascii=False),
+            SectionDraft,
+            "presentation",
         )
-        drafted, uncited = [], []
-        for paragraph in draft.paragraphs:
-            cites = [n for n in dict.fromkeys(paragraph.sources) if n in offered][:20]
-            if cites and paragraph.text.strip():
-                drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
-            elif paragraph.text.strip():
-                uncited.append(paragraph.text.strip())
-        kept, removed = await supported(drafted, window, infer)
-        return kept, removed, uncited
-
-    kept, removed, uncited = await attempt([])
-    if removed:
-        # One rewrite, used only if it keeps at least as much.
-        again = await attempt(removed)
-        if _length(again[0]) >= _length(kept):
-            kept, removed, uncited = again
-    notes = [f"Removed as unsupported: {s}" for s in removed]
+    )
+    drafted, uncited = [], []
+    for paragraph in draft.paragraphs:
+        cites = [n for n in dict.fromkeys(paragraph.sources) if n in offered][:20]
+        if cites and paragraph.text.strip():
+            drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
+        elif paragraph.text.strip():
+            uncited.append(paragraph.text.strip())
+    checked = await supported(drafted, window, infer)
+    notes = [f"Removed as unsupported: {s}" for s in checked.removed]
+    notes += [f"Reworded to match the sources: {was} → {now}" for was, now in checked.reworded]
     notes += [f"Left out, no source given: {s[:120]}" for s in uncited]
-    return kept, notes
+    return checked.paragraphs, notes
 
 
 async def tell_missed(
@@ -317,18 +296,27 @@ async def write_added(
 ) -> tuple[list[GuideSection], list[str]]:
     """What the adaptation added, kept apart from the story and marked as such."""
     say(f"  writing '{ADDED_HEADING}'")
+    # The writer and the checker both see which is which, in each passage's heading.
+    labelled = [
+        s.model_copy(update={"heading": f"{label} | {s.heading}"[:300]})
+        for label, group in (
+            ("Added by the adaptation, not in the original work", added),
+            ("The original work", original),
+        )
+        for s in group
+    ]
     kept, notes = await write_part(
         about,
         ADDED_HEADING,
         "what the screen adaptation added that the work it adapts does not have, and how "
         "the two differ",
-        [*added, *original],
+        labelled,
         None,
         infer,
-        f" Sources {[s.number for s in added]} tell what the adaptation added. Sources "
-        f"{[s.number for s in original]} tell the original work. First say what is added, "
-        "and in which episodes. Then say how the original work goes at that point, only "
-        "as its sources tell it. Never guess what the original leaves out.",
+        " Each source's heading says whether it tells what the adaptation added or the "
+        "original work. First say what is added, and in which episodes. Then say how the "
+        "original work goes at that point, only as its sources tell it. Never guess what "
+        "the original leaves out.",
     )
     return ([GuideSection(heading=ADDED_HEADING, paragraphs=kept[:60])] if kept else []), notes
 

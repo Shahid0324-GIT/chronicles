@@ -93,7 +93,7 @@ code decides what is allowed and what gets kept.
 | Researcher | Searches for more pages and screens them by site rules; you pick | `researcher.py` |
 | Gatherer | Chooses related pages and passages within a size limit, then translates them | `guide_research.py` |
 | Writer | Writes each section from its own passages, and the cast | `guide_writer.py` |
-| Checker | Judges each sentence; keeps a doubted one only if code finds real quoted words for it | `guide_check.py` |
+| Checker | Requires passage words for each claim, rewrites doubted sentences, removes what stays unsupported | `guide_check.py` |
 | Illustrator | Matches covers and portraits to names; uncertain matches stay as initials | `illustration.py` |
 | Art director | Picks the story's design from fixed choices | `art_director.py` |
 
@@ -189,10 +189,10 @@ two minutes; when the daily free allowances run out, a page waits until they res
 
 - Wikipedia is much thinner than a fan wiki, so later arcs and minor characters get little.
 - Machine translation can mistake who did what.
-- The checker can miss errors and remove true statements. On a hand-labelled sample from one page
-  (44 true and 22 false judgements, one model) it removed 4 true ones and caught 17 false ones.
-  The earlier version removed 25 and caught 19. The sample is small.
-- Writers sometimes add details their sources do not state, and the checker has let some through.
+- Writers sometimes add details their sources do not state. On hand-labelled drafts from two arcs
+  of different series, the checker caught 8 of 16 errors the writers made and 17 of 18 planted
+  for the test, and changed 10 of 134 true sentences. See
+  [the check](docs/search-and-guides.md#the-check).
 - Anime-original material is marked only when a page lists it as a whole story with its episodes.
 - No chapter-by-chapter spoiler limit on search pages, only a warning before the page opens.
 - Pictures from AniList cover anime and manga only.
@@ -207,7 +207,7 @@ Nothing in this section is built. The order may change.
 
 - Prove the Groq change on a full page.
 - Make the cast request small enough for Groq, and use fewer calls per page.
-- Improve the checker and measure it on a larger sample.
+- Catch the quieter errors the checker misses, and measure it on a larger sample.
 
 **After that**
 

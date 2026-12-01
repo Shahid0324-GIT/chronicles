@@ -34,13 +34,46 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
    on their own: a long mixed question has skipped an arc's ending before.
 4. Japanese and Chinese passages are translated to English, spelling names as the English
    pages do. A reply much shorter than its original is dropped.
-5. Passages are sorted into sections, each section is written from its own passages, and
-   its sentences are checked (`application/guide_check.py`), with one rewrite when any
-   fail. Every sentence gets its own verdict. A doubted sentence is removed only if a
-   second call cannot copy words stating it that code finds in a passage, with the same
-   figures and the same people in the same order. A section that tells events and leaves two
-   or more of its passages untold is written once more from all of them, and the version that
-   covers more is kept.
+5. Passages are sorted into sections and each section is written from its own passages, then
+   checked and mended (below). A section that tells events and leaves two or more of its
+   passages untold is written once more from all of them, and the version that covers more
+   is kept.
+
+### The check
+
+`application/guide_check.py` questions drafted sentences three ways:
+
+1. a verdict on every sentence of the section;
+2. ten sentences at a time, every claim in each, with words copied from a passage that state
+   it; code looks the words up. A reply with next to no quotes is asked again in halves;
+3. ten at a time, the parts a first reading finds no passage for, each then settled with
+   copied words.
+
+A doubted sentence is rewritten from its passages. Code accepts a rewrite only if it brings in
+no word or figure that neither the sentence nor a passage has, and is not stitched together
+with ellipses. Without an acceptable rewrite, the sentence stays only if a further call copies
+words stating it, with the same figures and the same people in the same order; otherwise it is
+removed. The notes at the foot of a page list every rewording and removal.
+
+Gemini is asked to check first, whoever wrote the text, because the figures below were
+measured with it. The other providers follow when it is limited.
+
+**Measured on 2026-12-01** against hand labels, on drafts of two arc pages. "Planted" errors
+were added to true sentences by hand: details, causes, numbers and swapped people.
+
+| Arc | Checker | Writer's own errors caught | Planted errors caught | True sentences changed |
+|---|---|---|---|---|
+| One Piece, Skypiea (used to design it) | earlier | 2 of 12 | 3 of 9 | 0 of 71 |
+| | current | 7 of 12 | 9 of 9 | 5 of 71, one of them removed |
+| Naruto, Land of Waves (different series) | earlier | 1 of 4 | 2 of 9 | 0 of 63 |
+| | current | 1 of 4 | 8 of 9 | 5 of 63 |
+
+On its first run on Naruto the current checker changed 15 true sentences, because one reply
+left every quote empty; asking again in smaller groups and refusing stitched rewrites came
+from that run, so Naruto is not an untouched test of those two rules. Quieter errors still
+pass, such as calling a man a boy's stepfather when the passage only says he raised him. The
+labels are one reader's, the samples are small, and the models vary between runs. A section
+now costs several times as many calls to check as before.
 
 ### What an adaptation added
 
@@ -126,13 +159,9 @@ Writes need the `X-Chronicles-Local` header.
 
 - Wikipedia is much thinner than a fan wiki. Later arcs and minor characters get little.
 - Machine translation can be wrong, especially about who did what.
-- The check can miss errors and can remove true statements; the notes at the foot of a
-  page list what was removed. On a hand-labelled sample from one character page (44 true
-  and 22 false judgements, one model) it removed 4 true ones and caught 17 false ones;
-  the earlier single question removed 25 and caught 19. The sample is small.
-- The writer can add details no passage states, and the check has let some through. On one
-  rewritten arc page it passed a rule about trespassers that its source only mentions without
-  saying what it is.
+- The writer can add details no passage states. The check catches many and misses some, and it
+  sometimes rewords a true sentence into one close to the source's own words. The measured
+  figures are under [the check](#the-check).
 - Only whole added stories that a page lists are marked. Smaller changes inside an adapted
   episode are not found, a story with no such list has no marked section, and character and
   summary pages are not separated.

@@ -45,9 +45,17 @@ def model_calls(
     say: Report,
     rules: str = PACK_RULES,
     attempts: int = MAX_ATTEMPTS,
+    checker: str = "",
 ) -> Infer:
-    """Model calls that reuse saved replies and wait out free-tier limits."""
-    router = create_inference(Settings())
+    """Model calls that reuse saved replies and wait out free-tier limits.
+
+    ``checker`` names the cloud provider asked first to verify text; the others follow.
+    """
+    writing = create_inference(Settings())
+    checking = writing
+    if checker:
+        checking = create_inference(Settings())
+        checking.cloud.sort(key=lambda provider: provider.name != checker)
     cache.mkdir(parents=True, exist_ok=True)
 
     async def infer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
@@ -59,6 +67,7 @@ def model_calls(
         saved = cache / f"{key}.json"
         if saved.exists():
             return schema.model_validate_json(saved.read_text(encoding="utf-8"))
+        router = checking if task == "verification" else writing
         invalid = 0
         for attempt in range(1, attempts + 1):
             try:
