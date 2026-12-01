@@ -24,7 +24,7 @@ canon.
 | You ask for | You get |
 |---|---|
 | A story's summary | Premise, the story so far, main cast and supporting cast |
-| One arc | How it begins, what happens, how it ends |
+| One arc | How it begins, what happens, how it ends, and what the anime added, when a page lists it |
 | One character | Overview, background, personality, powers, role arc by arc, episode moments, relationships, latest status |
 | A whole story | Not built. It is too much for one page, so you are offered the three choices above |
 
@@ -192,6 +192,8 @@ two minutes; when the daily free allowances run out, a page waits until they res
 - The checker can miss errors and remove true statements. On a hand-labelled sample from one page
   (44 true and 22 false judgements, one model) it removed 4 true ones and caught 17 false ones.
   The earlier version removed 25 and caught 19. The sample is small.
+- Writers sometimes add details their sources do not state, and the checker has let some through.
+- Anime-original material is marked only when a page lists it as a whole story with its episodes.
 - No chapter-by-chapter spoiler limit on search pages, only a warning before the page opens.
 - Pictures from AniList cover anime and manga only.
 - A recent change that lets Groq answer the writer has not yet completed a full page, and the cast
@@ -203,7 +205,7 @@ Nothing in this section is built. The order may change.
 
 **Next**
 
-- Prove the Groq change on a full page, and finish the one rewrite that free limits interrupted.
+- Prove the Groq change on a full page.
 - Make the cast request small enough for Groq, and use fewer calls per page.
 - Improve the checker and measure it on a larger sample.
 

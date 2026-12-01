@@ -419,6 +419,21 @@
 .guide-body .guide-missing {
   margin-top: var(--space-5);
 }
+/* Material a screen adaptation added is set apart from the story itself. */
+.guide-body .guide-added {
+  padding: var(--space-4);
+  border: 2px dashed var(--gold);
+}
+.guide-body .guide-badge {
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 4px 12px;
+  background: var(--gold);
+  color: var(--chronicle-accent-ink);
+  font: 700 12px var(--label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .guide-again {
   margin-bottom: var(--space-4);
 }

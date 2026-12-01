@@ -15,6 +15,10 @@ const NARRATIVES = [
 ];
 export const isNarrative = (heading: string) => NARRATIVES.includes(heading);
 
+/** The section for what a screen adaptation added; the writer gives it this name. */
+export const isAdded = (heading: string) =>
+  heading === "Anime original: how it differs";
+
 /** A story's name without its subtitle or bracketed note. */
 export const shortStory = (story: string) =>
   story.split(/\s+[(\-−–—]/)[0].trim() || story;

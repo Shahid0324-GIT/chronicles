@@ -1,6 +1,7 @@
 """From a classified request to a finished guide: read, translate, write, check."""
 
 from src.application.guide import Encyclopedia, Guide, GuideSource, Kind, PageReader
+from src.application.guide_adaptation import Separated, adaptation_pages, separate_added
 from src.application.guide_research import (
     Passage,
     Report,
@@ -13,13 +14,18 @@ from src.application.guide_research import (
     select_summary,
     translate,
 )
-from src.application.guide_writer import cast_entries, write_cast, write_sections
+from src.application.guide_writer import cast_entries, write_added, write_cast, write_sections
 from src.application.illustration import Illustrated, Picture
 from src.application.knowledge_presentation import Infer
 
 
 def title_for(kind: Kind, story: str, subject: str) -> str:
     return f"{story}: summary and cast" if kind == "summary" else f"{subject} · {story}"
+
+
+def _numbered(sources: list[GuideSource], after: int) -> list[GuideSource]:
+    """The same sources, numbered on from ``after``."""
+    return [s.model_copy(update={"number": after + i}) for i, s in enumerate(sources, 1)]
 
 
 async def build_guide(
@@ -41,10 +47,14 @@ async def build_guide(
 
     say("Choosing the passages")
     passages: list[Passage]
+    apart: Separated | None = None
     if kind == "character":
         passages = await select_character(pages, story, subject, infer, say)
     elif kind == "arc":
         passages = await select_arc(pages, story, subject, infer, say)
+        others = await adaptation_pages(encyclopedia, pages, say)
+        apart = await separate_added(passages, pages, others, story, infer, say)
+        passages = apart.told
     else:
         passages = select_summary(pages, say)
     unread: list[str] = []
@@ -63,6 +73,20 @@ async def build_guide(
     say("Writing the page")
     sections, more = await write_sections(about, kind, sources, infer, say)
     notes += more
+
+    if apart and apart.added:
+        # Passages already read for the story itself keep their number.
+        read = {s.original: s for s in sources if s.original}
+        unseen = [p for p in apart.original if p.block.text not in read]
+        added_sources, added_notes = await translate(apart.added, names, translator, say)
+        later, later_notes = await translate(unseen, names, translator, say)
+        added_sources = _numbered(added_sources, len(sources))
+        later = _numbered(later, len(sources) + len(added_sources))
+        before = [read[p.block.text] for p in apart.original if p.block.text in read]
+        section, more = await write_added(about, added_sources, [*before, *later], infer, say)
+        sections += section
+        sources += [*added_sources, *later]
+        notes += [*added_notes, *later_notes, *more]
 
     cast = []
     if kind == "summary":

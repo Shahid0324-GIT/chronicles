@@ -24,6 +24,7 @@ from src.application.guide import (
     GuideSection,
     GuideSource,
 )
+from src.application.guide_adaptation import adaptation_pages, added_stories, separate_added
 from src.application.guide_builder import build_guide
 from src.application.guide_check import proven, supported
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
@@ -40,6 +41,7 @@ from src.application.guide_research import (
     translate,
 )
 from src.application.guide_writer import (
+    ADDED_HEADING,
     cast_entries,
     later_passages,
     one_telling,
@@ -1150,6 +1152,9 @@ async def test_a_long_arc_is_followed_to_its_end_and_no_further() -> None:
     found = await select_arc([season(60)], "Lantern Marsh", "Mistfall", pick, print)
     assert episode_numbers(found) == list(range(5, 36))
 
+
+@pytest.mark.asyncio
+async def test_a_long_list_of_choices_is_offered_in_several_calls() -> None:
     options = [f"option {n} " + "x" * 3000 for n in range(7)]
     sizes: list[int] = []
 
@@ -1162,3 +1167,236 @@ async def test_a_long_arc_is_followed_to_its_end_and_no_further() -> None:
     assert await choose("Pick.", options, first_of_each, 2) == [0, 2]
     assert await choose("Pick.", [], first_of_each, 2) == []
     assert Settings(_env_file=None).groq_structured_output_method == "json_schema"
+
+
+def stopping_writer(asked: list[str], first: Any) -> Any:
+    """A writer whose first answer uses only the passages ``first`` keeps."""
+
+    async def write(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        if schema.__name__ == "Sorting":
+            numbers = [int(n) for n in data_of(prompt)]
+            return schema.model_validate({"sections": [{"key": "events", "numbers": numbers}]})
+        if schema.__name__ == "SectionDraft":
+            asked.append(prompt)
+            numbers = [int(n) for n in data_of(prompt)["sources"]]
+            used = numbers if "leaving none out" in prompt else first(numbers)
+            paragraph = {"text": f"Night {used[0]}.", "sources": used}
+            return schema.model_validate({"paragraphs": [paragraph]})
+        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+
+    return write
+
+
+@pytest.mark.asyncio
+async def test_events_the_writer_passes_over_are_asked_for_again() -> None:
+    sources = [
+        GuideSource(
+            number=n,
+            title="Lantern Marsh",
+            url="https://en.wikipedia.org/wiki/Lantern_Marsh",
+            language="en",
+            heading=f"Episode {n}",
+            text=f"Night {n}.",
+        )
+        for n in range(1, 6)
+    ]
+    asked: list[str] = []
+    writer = stopping_writer(asked, lambda numbers: [numbers[0], numbers[-1]])
+    sections, notes = await write_sections("the arc", "arc", sources, writer, lambda _m: None)
+    events = next(s for s in sections if s.heading == "What happens")
+    # The whole section is written again, so what was skipped lands where it happens.
+    assert [p.cites for p in events.paragraphs] == [[1, 2, 3, 4, 5]]
+    assert list(data_of(asked[1])["sources"]) == ["1", "2", "3", "4", "5"]
+    assert notes == []
+
+    # A second attempt that covers no more leaves the first one, and says what is missing.
+    asked.clear()
+    stubborn = stopping_writer(asked, lambda numbers: numbers[:1])
+
+    async def never(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        return await stubborn(prompt.replace("leaving none out", ""), schema, task)
+
+    sections, notes = await write_sections("the arc", "arc", sources, never, lambda _m: None)
+    events = next(s for s in sections if s.heading == "What happens")
+    assert [p.cites for p in events.paragraphs] == [[1]]
+    assert notes == ["Not told in 'What happens': Episode 2; Episode 3; Episode 4; Episode 5"]
+
+    # A second attempt the models cannot answer does not lose the page.
+    asked.clear()
+    stubborn = stopping_writer(asked, lambda numbers: numbers[:1])
+
+    async def broken(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        if "leaving none out" in prompt:
+            raise InferenceFailure("structured_output_exhausted")
+        return await stubborn(prompt, schema, task)
+
+    sections, notes = await write_sections("the arc", "arc", sources, broken, lambda _m: None)
+    assert [p.cites for s in sections for p in s.paragraphs] == [[1]]
+    assert notes[0].startswith("Not told in 'What happens'")
+
+    # One passage left over is not worth another question.
+    asked.clear()
+    writer = stopping_writer(asked, lambda numbers: numbers[:-1])
+    await write_sections("the arc", "arc", sources, writer, lambda _m: None)
+    assert len(asked) == 1
+
+
+ANIME = article(
+    "灯泽 (アニメ)",
+    "ja",
+    blocks=[
+        Block(
+            ("アニメオリジナルストーリー", "霧の砦編（第11話 - 第13話）"),
+            "帰路についたレンの舟は、霧の砦の真ん中に流れ着いた。",
+        ),
+        Block(("アニメオリジナルストーリー", "山編（第40話 - 第42話）"), "レンは山を越えた。"),
+        Block(("放送局",), "第11話 - 第13話は夜に放送された。"),
+    ],
+)
+MARSH_PLOT = article(
+    "灯泽",
+    "ja",
+    blocks=[
+        Block(("あらすじ", "霧編"), "レンは霧の中で灯を見つけて救った。"),
+        Block(("あらすじ", "町編"), "霧から帰ったレンは舟で町に着いた。"),
+    ],
+    links=[("灯泽 (アニメ)", "anime"), ("別の話 (アニメ)", "x"), ("灯泽 (映画)", "film")],
+)
+
+
+def night(number: int, text: str) -> Passage:
+    return Passage(season(1), Block(("Episodes", f'Episode {number}: "Night {number}"'), text))
+
+
+def fort_finder(asked: list[str]) -> Any:
+    """Finds the sentence about the fort, and offers another with words it cannot show."""
+
+    async def find(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        asked.append(prompt)
+        found = []
+        for number, sentence in data_of(prompt).items():
+            if "fort" in sentence:
+                found.append({"number": int(number), "quote": "霧の砦の真ん中に流れ着いた"})
+            if "further" in sentence:
+                found.append({"number": int(number), "quote": "どこにも書かれていない言葉"})
+        return schema.model_validate({"found": found})
+
+    return find
+
+
+@pytest.mark.asyncio
+async def test_what_the_adaptation_added_is_kept_apart_from_the_arc() -> None:
+    class Pages(Shelf):
+        def __init__(self) -> None:
+            self.pages = {ANIME.url: ANIME}
+
+    others = await adaptation_pages(Pages(), [MARSH_PLOT], lambda _m: None)
+    assert others == [ANIME]
+    assert [(s.first, s.last) for s in added_stories(others)] == [(11, 13), (40, 42)]
+
+    chosen = [
+        night(8, "Wren sails on."),
+        night(9, "Wren sails further."),
+        night(10, "The lamp is saved. Her boat drifts into a fort in the fog."),
+        Passage(MARSH_PLOT, MARSH_PLOT.blocks[0]),
+    ]
+    asked: list[str] = []
+    apart = await separate_added(
+        chosen, [MARSH_PLOT], others, "Lantern Marsh", fort_finder(asked), lambda _m: None
+    )
+    told = [p.block.text for p in apart.told]
+    assert told[:3] == ["Wren sails on.", "Wren sails further.", "The lamp is saved."]
+    assert [p.block.text for p in apart.added] == [
+        "Her boat drifts into a fort in the fog.",
+        ANIME.blocks[0].text,
+    ]
+    # The adapted work's own account, with what it tells next.
+    assert [p.block for p in apart.original] == MARSH_PLOT.blocks
+    # Only the last episodes before the added story are asked about.
+    assert "Wren sails on." not in asked[0]
+
+    # An episode inside an added story goes with it whole.
+    inside = await separate_added(
+        [*chosen, night(12, "The fort closes.")],
+        [MARSH_PLOT],
+        others,
+        "Lantern Marsh",
+        fort_finder([]),
+        lambda _m: None,
+    )
+    assert "The fort closes." in [p.block.text for p in inside.added]
+    assert "The fort closes." not in [p.block.text for p in inside.told]
+
+    # An arc nowhere near an added story is left alone, and nothing is asked.
+    far = [night(1, "Wren sets out.")]
+    asked.clear()
+    left = await separate_added(
+        far, [MARSH_PLOT], others, "Lantern Marsh", fort_finder(asked), lambda _m: None
+    )
+    assert (left.told, left.added, asked) == (far, [], [])
+
+
+@pytest.mark.asyncio
+async def test_an_arc_page_marks_what_the_adaptation_added() -> None:
+    main = article(
+        "Lantern Marsh",
+        blocks=[Block((), "Lantern Marsh is an invented story.")],
+        links=[("Lantern Marsh season 1", "1")],
+        languages={"ja": MARSH_PLOT.url},
+    )
+    episodes = article(
+        "Lantern Marsh season 1",
+        blocks=[
+            Block(("Episodes", 'Episode 9: "Fog"'), "Wren sails on."),
+            Block(
+                ("Episodes", 'Episode 10: "Home"'),
+                "The lamp is saved. Her boat drifts into a fort in the fog.",
+            ),
+        ],
+    )
+
+    class Pages(Shelf):
+        def __init__(self) -> None:
+            self.pages = {a.url: a for a in (main, episodes, MARSH_PLOT, ANIME)}
+
+    find = fort_finder([])
+
+    async def models(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        name = schema.__name__
+        if name == "Findings":
+            return await find(prompt, schema, task)
+        if name == "Picks":
+            return schema.model_validate({"numbers": list(range(1, 20))})
+        if name == "Translations":
+            english = "Wren drifted into the middle of a fort in the fog, far from the town."
+            items = [{"number": int(n), "english": english} for n in data_of(prompt)]
+            return schema.model_validate({"items": items})
+        if name == "Sorting":
+            numbers = [int(n) for n in data_of(prompt)]
+            return schema.model_validate({"sections": [{"key": "events", "numbers": numbers}]})
+        if name == "SectionDraft":
+            numbers = [int(n) for n in data_of(prompt)["sources"]]
+            paragraph = {"text": "Wren sails on.", "sources": numbers}
+            return schema.model_validate({"paragraphs": [paragraph]})
+        return schema.model_validate({"verdicts": [{"number": 1, "supported": True}]})
+
+    guide = await build_guide(
+        "arc",
+        "Lantern Marsh",
+        "Fog arc",
+        "Lantern Marsh",
+        "",
+        Pages(),
+        models,
+        models,
+        lambda _m: None,
+    )
+    assert [s.heading for s in guide.sections if s.paragraphs] == ["What happens", ADDED_HEADING]
+    story, added = (s for s in guide.sections if s.paragraphs)
+    sources = {s.number: s for s in guide.sources}
+    in_story = {n for p in story.paragraphs for n in p.cites}
+    in_added = {n for p in added.paragraphs for n in p.cites}
+    assert not any("Her boat" in sources[n].text for n in in_story)
+    assert any(sources[n].text == "Her boat drifts into a fort in the fog." for n in in_added)
+    assert any("アニメオリジナル" in sources[n].heading for n in in_added)
+    assert len(sources) == len(guide.sources)

@@ -13,7 +13,7 @@ from src.application.guide import CastMember, GuideParagraph, GuideSection, Guid
 from src.application.guide_check import listing, supported
 from src.application.guide_research import CAST, Passage, Report, batches, choose, plain
 from src.application.knowledge_presentation import Infer
-from src.application.research_contracts import StructuredModel
+from src.application.research_contracts import InferenceFailure, StructuredModel
 
 # Characters of passage openings sorted in one call.
 SORT_CHARS = 9_000
@@ -22,6 +22,10 @@ WINDOW = 6_000
 MAIN_CAST = 8
 SUPPORTING_CAST = 16
 CAST_ENTRIES = 45
+# Passages of a section left untold before the writer is asked for them.
+MISSED = 2
+# The section for what a screen adaptation added; the app's screens mark it by this name.
+ADDED_HEADING = "Anime original: how it differs"
 
 # (key, heading, what belongs in it)
 OUTLINES: dict[Kind, tuple[tuple[str, str, str], ...]] = {
@@ -75,7 +79,7 @@ class DraftParagraph(StructuredModel):
 
 
 class SectionDraft(StructuredModel):
-    paragraphs: list[DraftParagraph] = Field(default_factory=list, max_length=12)
+    paragraphs: list[DraftParagraph] = Field(default_factory=list, max_length=20)
 
 
 class DraftMember(StructuredModel):
@@ -171,6 +175,164 @@ def _length(paragraphs: list[GuideParagraph]) -> int:
     return sum(len(p.text) for p in paragraphs)
 
 
+async def write_part(
+    about: str,
+    heading: str,
+    covers: str,
+    window: list[GuideSource],
+    earlier: list[GuideParagraph] | None,
+    infer: Infer,
+    extra: str = "",
+) -> tuple[list[GuideParagraph], list[str]]:
+    """Checked paragraphs from one window of passages, with notes on what was left out.
+
+    ``earlier`` is the page so far, which is not to be told again; ``None`` allows it.
+    """
+    offered = {s.number for s in window}
+
+    async def attempt(rejected: list[str]) -> tuple[list[GuideParagraph], list[str], list[str]]:
+        request: dict[str, object] = {"sources": listing(window)}
+        if earlier is not None:
+            request = {
+                "already_written": " ".join(p.text for p in earlier)[-2500:],
+                **request,
+            }
+        if rejected:
+            request["rejected"] = " ".join(rejected)[:2000]
+        draft = SectionDraft.model_validate(
+            await infer(
+                f"Write the '{heading}' section of a page about {about}. It covers "
+                f"{covers}, and nothing that belongs elsewhere on the page. Write "
+                "clear connected prose in English, in your own words, with as much "
+                "concrete detail as the sources give. Name each person the first "
+                "time. Every paragraph lists the source numbers it uses. Return no "
+                "paragraphs when the sources say nothing on this."
+                + (
+                    ""
+                    if earlier is None
+                    else " Do not retell what is already written elsewhere on the page."
+                )
+                + extra
+                + (
+                    " The rejected sentences were not supported as worded: say only "
+                    "the parts the sources do support."
+                    if rejected
+                    else ""
+                )
+                + '\nReturn only JSON: {"paragraphs":[{"text":"","sources":[1]}]}\n'
+                + json.dumps(request, ensure_ascii=False),
+                SectionDraft,
+                "presentation",
+            )
+        )
+        drafted, uncited = [], []
+        for paragraph in draft.paragraphs:
+            cites = [n for n in dict.fromkeys(paragraph.sources) if n in offered][:20]
+            if cites and paragraph.text.strip():
+                drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
+            elif paragraph.text.strip():
+                uncited.append(paragraph.text.strip())
+        kept, removed = await supported(drafted, window, infer)
+        return kept, removed, uncited
+
+    kept, removed, uncited = await attempt([])
+    if removed:
+        # One rewrite, used only if it keeps at least as much.
+        again = await attempt(removed)
+        if _length(again[0]) >= _length(kept):
+            kept, removed, uncited = again
+    notes = [f"Removed as unsupported: {s}" for s in removed]
+    notes += [f"Left out, no source given: {s[:120]}" for s in uncited]
+    return kept, notes
+
+
+async def tell_missed(
+    about: str,
+    covers: dict[str, str],
+    sections: list[GuideSection],
+    given: dict[str, list[GuideSource]],
+    infer: Infer,
+    say: Report,
+) -> list[str]:
+    """Write a section once more when its writer passed over part of it.
+
+    A writer given many passages may stop partway, leaving a hole in the story. Writing
+    the whole section again puts what was skipped where it happens; the version that
+    covers more is kept.
+    """
+    notes: list[str] = []
+    for position, section in enumerate(sections):
+        elsewhere = {
+            n
+            for other in sections
+            if other is not section
+            for p in other.paragraphs
+            for n in p.cites
+        }
+        mine = [s for s in given.get(section.heading, []) if s.number not in elsewhere]
+        numbers = {s.number for s in mine}
+        told = numbers & {n for p in section.paragraphs for n in p.cites}
+        if len(numbers - told) < MISSED:
+            continue
+        say(f"  writing '{section.heading}' again, to cover what it passed over")
+        written: list[GuideParagraph] = []
+        more: list[str] = []
+        try:
+            for window in _windows(mine):
+                earlier = [p for s in sections[:position] for p in s.paragraphs] + written
+                kept, noted = await write_part(
+                    about,
+                    section.heading,
+                    covers[section.heading],
+                    window,
+                    earlier,
+                    infer,
+                    " All of these passages belong to this section: tell what every one "
+                    "of them says, in order, leaving none out. Join events that follow "
+                    "one another, in at most 8 paragraphs.",
+                )
+                written += kept
+                more += noted
+        except InferenceFailure as error:
+            # The first version is worth more than no page.
+            say(f"  kept the first version of '{section.heading}' ({error.code})")
+            written = []
+        covered = numbers & {n for p in written for n in p.cites}
+        if len(covered) > len(told):
+            section.paragraphs, told = written[:60], covered
+            notes += more
+        if left := [s for s in mine if s.number not in told]:
+            notes.append(
+                f"Not told in '{section.heading}': " + "; ".join(s.heading[:40] for s in left[:8])
+            )
+    return notes
+
+
+async def write_added(
+    about: str,
+    added: list[GuideSource],
+    original: list[GuideSource],
+    infer: Infer,
+    say: Report,
+) -> tuple[list[GuideSection], list[str]]:
+    """What the adaptation added, kept apart from the story and marked as such."""
+    say(f"  writing '{ADDED_HEADING}'")
+    kept, notes = await write_part(
+        about,
+        ADDED_HEADING,
+        "what the screen adaptation added that the work it adapts does not have, and how "
+        "the two differ",
+        [*added, *original],
+        None,
+        infer,
+        f" Sources {[s.number for s in added]} tell what the adaptation added. Sources "
+        f"{[s.number for s in original]} tell the original work. First say what is added, "
+        "and in which episodes. Then say how the original work goes at that point, only "
+        "as its sources tell it. Never guess what the original leaves out.",
+    )
+    return ([GuideSection(heading=ADDED_HEADING, paragraphs=kept[:60])] if kept else []), notes
+
+
 async def write_sections(
     about: str,
     kind: Kind,
@@ -182,6 +344,8 @@ async def write_sections(
     placed = await sort_sources(about, kind, sources, infer)
     notes: list[str] = []
     sections: list[GuideSection] = []
+    # The passages each section that tells events was written from.
+    events: dict[str, list[GuideSource]] = {}
     for key, heading, covers in OUTLINES[kind]:
         written: list[GuideParagraph] = []
         if key == "status" and placed.get("arcs"):
@@ -194,75 +358,19 @@ async def write_sections(
         windows = _windows(chosen)
         for count, window in enumerate(windows, 1):
             say(f"  writing '{heading}' {count} of {len(windows)}")
-            offered = {s.number for s in window}
-            earlier = [p for s in sections for p in s.paragraphs] + written
-
             # A status restates the latest events, which the page has usually told already.
-            fresh = (
-                ""
-                if key == "status"
-                else " Do not retell what is already written elsewhere on the page."
+            earlier = (
+                None if key == "status" else [p for s in sections for p in s.paragraphs] + written
             )
-
-            async def attempt(
-                rejected: list[str],
-                fresh: str = fresh,
-                heading: str = heading,
-                covers: str = covers,
-                window: list[GuideSource] = window,
-                offered: set[int] = offered,
-                earlier: list[GuideParagraph] = earlier,
-            ) -> tuple[list[GuideParagraph], list[str], list[str]]:
-                request: dict[str, object] = {"sources": listing(window)}
-                if fresh:
-                    request = {
-                        "already_written": " ".join(p.text for p in earlier)[-2500:],
-                        **request,
-                    }
-                if rejected:
-                    request["rejected"] = " ".join(rejected)[:2000]
-                draft = SectionDraft.model_validate(
-                    await infer(
-                        f"Write the '{heading}' section of a page about {about}. It covers "
-                        f"{covers}, and nothing that belongs elsewhere on the page. Write "
-                        "clear connected prose in English, in your own words, with as much "
-                        "concrete detail as the sources give. Name each person the first "
-                        "time. Every paragraph lists the source numbers it uses. Return no "
-                        "paragraphs when the sources say nothing on this."
-                        + fresh
-                        + (
-                            " The rejected sentences were not supported as worded: say only "
-                            "the parts the sources do support."
-                            if rejected
-                            else ""
-                        )
-                        + '\nReturn only JSON: {"paragraphs":[{"text":"","sources":[1]}]}\n'
-                        + json.dumps(request, ensure_ascii=False),
-                        SectionDraft,
-                        "presentation",
-                    )
-                )
-                drafted, uncited = [], []
-                for paragraph in draft.paragraphs:
-                    cites = [n for n in dict.fromkeys(paragraph.sources) if n in offered][:20]
-                    if cites and paragraph.text.strip():
-                        drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
-                    elif paragraph.text.strip():
-                        uncited.append(paragraph.text.strip())
-                kept, removed = await supported(drafted, window, infer)
-                return kept, removed, uncited
-
-            kept, removed, uncited = await attempt([])
-            if removed:
-                # One rewrite, used only if it keeps at least as much.
-                again = await attempt(removed)
-                if _length(again[0]) >= _length(kept):
-                    kept, removed, uncited = again
+            kept, more = await write_part(about, heading, covers, window, earlier, infer)
             written += kept
-            notes += [f"Removed as unsupported: {s}" for s in removed]
-            notes += [f"Left out, no source given: {s[:120]}" for s in uncited]
+            notes += more
         if written or key != "moments":
             sections.append(GuideSection(heading=heading, paragraphs=written[:60]))
+        if (kind, key) in NARRATIVES:
+            events[heading] = chosen
+    covers_by_heading = {heading: covers for _key, heading, covers in OUTLINES[kind]}
+    notes += await tell_missed(about, covers_by_heading, sections, events, infer, say)
     return sections, notes
 
 

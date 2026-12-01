@@ -8,7 +8,7 @@ import {
   type Pictures,
 } from "@/features/search/model";
 import { Art } from "./Art";
-import { initials, isNarrative } from "./model";
+import { initials, isAdded, isNarrative } from "./model";
 
 const CAST = [
   ["main", "Main cast"],
@@ -69,8 +69,17 @@ export default function GuideBody({
             )}
             <section
               id={`part-${index}`}
-              className={isNarrative(section.heading) ? "guide-thread" : ""}
+              className={
+                isNarrative(section.heading)
+                  ? "guide-thread"
+                  : isAdded(section.heading)
+                    ? "guide-added"
+                    : ""
+              }
             >
+              {isAdded(section.heading) && (
+                <p className="guide-badge">Not in the original work</p>
+              )}
               <h2>{section.heading}</h2>
               <div className={index === 0 ? "guide-opening" : "guide-text"}>
                 {section.paragraphs.map((p, n) => (

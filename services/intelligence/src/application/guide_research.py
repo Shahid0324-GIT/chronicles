@@ -70,7 +70,7 @@ def plain(value: str) -> str:
     return "".join(c for c in value.casefold() if c.isalnum())
 
 
-def _under(block: Block, words: Sequence[str]) -> bool:
+def under(block: Block, words: Sequence[str]) -> bool:
     return any(word in part.casefold() for part in block.path for word in words)
 
 
@@ -154,7 +154,7 @@ def arc_words(subject: str) -> list[str]:
 def _mentions(article: Article, words: list[str]) -> int:
     """Episode and plot passages on a page that name the arc."""
     return sum(
-        (any("Episode" in part for part in b.path) or _under(b, PLOT + PLOT_MORE))
+        (any("Episode" in part for part in b.path) or under(b, PLOT + PLOT_MORE))
         and any(w in f"{' '.join(b.path)} {b.text}".casefold() for w in words)
         for b in article.blocks
     )
@@ -364,7 +364,7 @@ def select_summary(pages: list[Article], say: Report) -> list[Passage]:
         Passage(article, block)
         for article in pages
         for block in article.blocks
-        if (_under(block, PLOT + PLOT_MORE) and not _under(block, ASIDES))
+        if (under(block, PLOT + PLOT_MORE) and not under(block, ASIDES))
         or (not block.path and article.url in main)
     ]
     if not found:
@@ -450,7 +450,7 @@ async def select_arc(
         Passage(article, block)
         for article in pages
         for block in article.blocks
-        if _under(block, PLOT + PLOT_MORE) or any("Episode" in part for part in block.path)
+        if under(block, PLOT + PLOT_MORE) or any("Episode" in part for part in block.path)
     ]
     # One option per heading, so a long section is chosen as a whole.
     groups: dict[tuple[str, tuple[str, ...]], list[Passage]] = {}

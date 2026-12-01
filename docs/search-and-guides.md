@@ -7,7 +7,7 @@ is; the reader can correct it before anything is read.
 |---|---|
 | A whole story | Not built. The reader is offered a summary, an arc or a character |
 | A summary | Premise, the story so far, main cast and supporting cast |
-| An arc | How it begins, what happens, how it ends |
+| An arc | How it begins, what happens, how it ends, and what a screen adaptation added when a page says so |
 | A character | Overview, background, personality, powers, role by arc, moments from episodes, relationships, latest status |
 
 A section the sources say nothing on is shown as not found. It is never filled in.
@@ -38,7 +38,20 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
    its sentences are checked (`application/guide_check.py`), with one rewrite when any
    fail. Every sentence gets its own verdict. A doubted sentence is removed only if a
    second call cannot copy words stating it that code finds in a passage, with the same
-   figures and the same people in the same order.
+   figures and the same people in the same order. A section that tells events and leaves two
+   or more of its passages untold is written once more from all of them, and the version that
+   covers more is kept.
+
+### What an adaptation added
+
+For an arc, each language's page about the adaptation is also read when the story's page links
+it, such as the Japanese anime article. A story counts as added only when such a page lists it
+under a heading saying it is original to the anime, with its episodes
+(`application/guide_adaptation.py`). Episodes inside it are taken out of the arc. In the two
+episodes before it, a model picks sentences that already belong to it, and each pick needs
+words that code finds in the added story's own passages. That material goes to a marked
+section, **Anime original: how it differs**, which also uses the original language's plot
+passages to say how the source work goes on. The arc's other sections are written without it.
 
 Events are told from the one language that tells them most fully, so a story is not told
 once per language; a summary adds later events from another language when that one stops
@@ -117,6 +130,12 @@ Writes need the `X-Chronicles-Local` header.
   page list what was removed. On a hand-labelled sample from one character page (44 true
   and 22 false judgements, one model) it removed 4 true ones and caught 17 false ones;
   the earlier single question removed 25 and caught 19. The sample is small.
+- The writer can add details no passage states, and the check has let some through. On one
+  rewritten arc page it passed a rule about trespassers that its source only mentions without
+  saying what it is.
+- Only whole added stories that a page lists are marked. Smaller changes inside an adapted
+  episode are not found, a story with no such list has no marked section, and character and
+  summary pages are not separated.
 - There is no chapter-by-chapter spoiler limit, only a warning before the page is shown.
 - Story names that Wikipedia titles differently may need the page link pasted.
 - Wikimedia asks automated readers to give a contact address in their identification;
