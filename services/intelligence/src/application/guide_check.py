@@ -186,26 +186,32 @@ def same_roles(sentence: str, quoted: list[str]) -> bool:
     return quoted.index(named[0]) < quoted.index(named[1])
 
 
-def proven(sentence: str, quote: str, sources: list[GuideSource]) -> int | None:
-    """The passage holding these words, if they are real and speak to the sentence."""
-    quoted = _words(quote)
-    if len(quoted) < SPAN:
+def proven(sentence: str, quote: str, sources: list[GuideSource]) -> list[int] | None:
+    """The passages holding these words, if they are real and speak to the sentence.
+
+    A sentence that joins two events may need a span for each, separated by ``|``.
+    """
+    spans = [words for words in (_words(part) for part in quote.split("|")) if words]
+    if not spans or any(len(words) < SPAN for words in spans):
         return None
+    quoted = [word for words in spans for word in words]
     told = {w for w in _words(sentence) if len(w) > 3}
     if told and len(told & set(quoted)) / len(told) < COVERED:
         return None
     if not same_roles(sentence, quoted):
         return None
-    figures = set(re.findall(r"\d+", sentence))
-    span = f" {' '.join(quoted)} "
-    for source in sources:
-        whole = f"{source.heading} {source.text}"
-        # Figures may come from the heading, such as an episode's number.
-        if span in f" {' '.join(_words(source.text))} " and figures <= set(
-            re.findall(r"\d+", whole)
-        ):
-            return source.number
-    return None
+    holders: dict[int, GuideSource] = {}
+    for words in spans:
+        span = f" {' '.join(words)} "
+        found = [s for s in sources if span in f" {' '.join(_words(s.text))} "]
+        if not found:
+            return None
+        holders[found[0].number] = found[0]
+    # Figures may come from a heading, such as an episode's number.
+    shown = " ".join(f"{s.heading} {s.text}" for s in holders.values())
+    if not set(re.findall(r"\d+", sentence)) <= set(re.findall(r"\d+", shown)):
+        return None
+    return list(holders)
 
 
 def _stem(word: str) -> str:
@@ -444,14 +450,16 @@ async def _rewrite(
 
 async def _prove(
     draft: Draft, doubts: dict[int, list[str]], sources: list[GuideSource], infer: Infer
-) -> dict[int, int]:
-    """For doubted sentences, the passage that holds words stating them, if any does."""
+) -> dict[int, list[int]]:
+    """For doubted sentences, the passages that hold words stating them, if any do."""
     reply = Proofs.model_validate(
         await infer(
             _ask(
                 "For each numbered sentence, copy from the sources the exact words that "
                 "state it: the same people doing the same things to the same people, at the "
                 "same time. Copy one unbroken span of 6 to 60 words, letter for letter. "
+                "When the sentence joins things told in different places, copy one such "
+                'span for each, separated by " | ". '
                 "Leave the quote empty when the sources do not say it or say something "
                 "different, even if they discuss the same subject. A first reader's "
                 "objection is given; decide for yourself.",
@@ -468,12 +476,12 @@ async def _prove(
             "verification",
         )
     )
-    held: dict[int, int] = {}
+    held: dict[int, list[int]] = {}
     for proof in reply.proofs:
         if proof.number in doubts:
-            holder = proven(draft[proof.number].text, proof.quote, sources)
-            if holder is not None:
-                held[proof.number] = holder
+            holders = proven(draft[proof.number].text, proof.quote, sources)
+            if holders is not None:
+                held[proof.number] = holders
     return held
 
 
@@ -510,7 +518,8 @@ async def supported(
         mine = [n for n, s in draft.items() if s.paragraph == index]
         text = " ".join(rewritten.get(n, draft[n].text) for n in mine if n not in removed)
         if text:
-            extra = sorted({held[n] for n in mine if n in held} - set(paragraph.cites))
+            proving = {number for n in mine for number in held.get(n, [])}
+            extra = sorted(proving - set(paragraph.cites))
             kept.append(GuideParagraph(text=text[:3000], cites=[*paragraph.cites, *extra][:20]))
     return Checked(
         kept,

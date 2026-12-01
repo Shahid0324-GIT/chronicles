@@ -974,7 +974,36 @@ async def test_invented_unrelated_or_short_quotes_prove_nothing() -> None:
     wrong_figure = "In Chapter 7, Wren rows across the marsh and finds the missing lamp."
     quote = "Wren rows across the marsh at night and finds the missing lamp"
     assert proven(wrong_figure, quote, sources) is None
-    assert proven(wrong_figure.replace("7", "2"), quote, sources) == 1
+    assert proven(wrong_figure.replace("7", "2"), quote, sources) == [1]
+
+
+def test_a_sentence_joining_two_events_may_be_proven_by_a_span_for_each() -> None:
+    sources = [passage(1, MARSH), passage(2, "At dawn Tobin hangs the lamp on the old post.")]
+    sentence = "Wren finds the missing lamp, and Tobin hangs it on the post at dawn."
+    first = "Wren rows across the marsh at night and finds the missing lamp"
+    second = "At dawn Tobin hangs the lamp on the old post"
+    assert proven(sentence, f"{first} | {second}", sources) == [1, 2]
+    # Every span has to be real and long enough to say something.
+    assert proven(sentence, f"{first} | Tobin hangs the lamp on a golden post", sources) is None
+    assert proven(sentence, f"{first} | at dawn", sources) is None
+
+
+@pytest.mark.asyncio
+async def test_citations_written_into_the_text_still_count() -> None:
+    async def writer(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        if schema.__name__ == "Sorting":
+            return schema.model_validate({"sections": [{"key": "events", "numbers": [1]}]})
+        if schema.__name__ == "SectionDraft":
+            text = "Wren rows across the marsh. (Sources: 1, 9)"
+            return schema.model_validate({"paragraphs": [{"text": text, "sources": []}]})
+        return schema.model_validate({})
+
+    sections, notes = await write_sections(
+        "the arc", "arc", [passage(1, MARSH)], writer, lambda _m: None
+    )
+    written = [p for s in sections for p in s.paragraphs]
+    assert [(p.text, p.cites) for p in written] == [("Wren rows across the marsh.", [1])]
+    assert notes == []
 
 
 @pytest.mark.asyncio
@@ -1081,7 +1110,7 @@ def test_a_quote_about_swapped_people_proves_nothing() -> None:
     ):
         assert proven(claim, quote, sources) is None, claim
     # A sentence that opens with a pronoun names nobody to compare.
-    assert proven("She cannot trust a stranger, as questions show.", quote, sources) == 1
+    assert proven("She cannot trust a stranger, as questions show.", quote, sources) == [1]
 
 
 @pytest.mark.asyncio

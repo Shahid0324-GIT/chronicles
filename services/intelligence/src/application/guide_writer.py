@@ -5,6 +5,7 @@ material. `guide_check` removes sentences the passages do not support, and notes
 """
 
 import json
+import re
 from typing import Literal
 
 from pydantic import Field
@@ -24,6 +25,8 @@ SUPPORTING_CAST = 16
 CAST_ENTRIES = 45
 # Passages of a section left untold before the writer is asked for them.
 MISSED = 2
+# "(Sources: 3, 4)" or "[Source 3]" written into a paragraph.
+INLINE = re.compile(r"\s*[(\[]\s*Sources?\s*:?\s*([\d,;\s]+)[)\]]", re.IGNORECASE)
 # The section for what a screen adaptation added; the app's screens mark it by this name.
 ADDED_HEADING = "Anime original: how it differs"
 
@@ -213,11 +216,16 @@ async def write_part(
     )
     drafted, uncited = [], []
     for paragraph in draft.paragraphs:
-        cites = [n for n in dict.fromkeys(paragraph.sources) if n in offered][:20]
-        if cites and paragraph.text.strip():
-            drafted.append(GuideParagraph(text=paragraph.text.strip(), cites=cites))
-        elif paragraph.text.strip():
-            uncited.append(paragraph.text.strip())
+        # Some replies name their sources inside the text instead of, or as well as, apart.
+        named = [
+            int(n) for found in INLINE.findall(paragraph.text) for n in re.findall(r"\d+", found)
+        ]
+        text = INLINE.sub("", paragraph.text).strip()
+        cites = [n for n in dict.fromkeys([*paragraph.sources, *named]) if n in offered][:20]
+        if cites and text:
+            drafted.append(GuideParagraph(text=text, cites=cites))
+        elif text:
+            uncited.append(text)
     checked = await supported(drafted, window, infer)
     notes = [f"Removed as unsupported: {s}" for s in checked.removed]
     # The new wording is on the page; the note keeps what the draft had said.

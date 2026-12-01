@@ -52,8 +52,9 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 A doubted sentence is rewritten from its passages. Code accepts a rewrite only if it brings in
 no word or figure that neither the sentence nor a passage has, and is not stitched together
 with ellipses. Without an acceptable rewrite, the sentence stays only if a further call copies
-words stating it, with the same figures and the same people in the same order; otherwise it is
-removed. The notes at the foot of a page list every rewording and removal.
+words stating it (one span for each event it joins), with the same figures and the same people
+in the same order; otherwise it is removed. The notes at the foot of a page list every
+rewording and removal. Source numbers a writer puts inside a paragraph count as its citations.
 
 Gemini is asked to check first, whoever wrote the text, because the figures below were
 measured with it. The other providers follow when it is limited.
