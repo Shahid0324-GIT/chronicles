@@ -1,6 +1,7 @@
 """Search and guide pages, with an invented story, a fake encyclopedia and fake models."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,14 @@ from src.application.art_director import (
     direct,
     fallback_direction,
 )
-from src.application.guide import Article, Block, Guide, GuideParagraph, GuideSource
+from src.application.guide import (
+    Article,
+    Block,
+    Guide,
+    GuideParagraph,
+    GuideSection,
+    GuideSource,
+)
 from src.application.guide_builder import build_guide
 from src.application.guide_check import proven, supported
 from src.application.guide_jobs import GuideRequest, guide_key, story_key
@@ -27,6 +35,7 @@ from src.application.guide_research import (
     main_page,
     mentions_name,
     related_pages,
+    select_arc,
     select_character,
     translate,
 )
@@ -1068,7 +1077,79 @@ async def test_a_much_shorter_rewrite_does_not_replace_the_page(tmp_path: Path) 
 
 
 @pytest.mark.asyncio
-async def test_a_long_list_of_choices_is_offered_in_several_calls() -> None:
+async def test_a_rewrite_that_loses_a_section_does_not_replace_the_page(tmp_path: Path) -> None:
+    full = await build("summary")
+    ending = GuideSection(heading="How it ends", paragraphs=full.sections[0].paragraphs)
+    earlier = full.model_copy(update={"sections": [*full.sections, ending]})
+    emptied = ending.model_copy(update={"paragraphs": []})
+    pages = [
+        earlier,
+        full.model_copy(update={"sections": [*full.sections, emptied]}),
+        earlier.model_copy(update={"cast": []}),
+    ]
+
+    class Writer(Maker):
+        async def make(self, request: GuideRequest, report: Any) -> Guide:
+            return pages.pop(0)
+
+    guides = Guides(tmp_path, Writer())
+    job = guides.jobs.start(GuideRequest(kind="summary", story="Lantern Marsh", approved=True))
+    await guides.jobs.tasks[job.key]
+    for lost in ("'How it ends'", "the cast"):
+        guides.jobs.resume(job.key)
+        await guides.jobs.tasks[job.key]
+        assert guides.files.guide(job.key) == earlier
+        assert f"lost {lost}, so your earlier page was kept" in guides.jobs.get(job.key).notice
+
+
+def season(count: int) -> Article:
+    return article(
+        "Lantern Marsh season 1",
+        blocks=[
+            Block(("Episodes", f'Episode {n}: "Night {n}"'), "Wren rows out.")
+            for n in range(1, count + 1)
+        ],
+    )
+
+
+def episode_numbers(passages: list[Passage]) -> list[int]:
+    return [int(p.block.path[-1].split()[1].rstrip(":")) for p in passages if p.block.path[1:]]
+
+
+def arc_picker(first: set[int], later: set[int]) -> Any:
+    """Picks ``first`` from the opening question and ``later`` from those that follow it."""
+
+    async def pick(prompt: str, schema: type[BaseModel], task: Task) -> BaseModel:
+        wanted = later if "come straight after" in prompt else first
+        numbers = []
+        for number, text in data_of(prompt).items():
+            episode = re.search(r"Episode (\d+)", text)
+            if episode is None or int(episode[1]) in wanted:
+                numbers.append(int(number))
+        return schema.model_validate({"numbers": numbers})
+
+    return pick
+
+
+@pytest.mark.asyncio
+async def test_an_arc_keeps_its_ending_and_the_episodes_between() -> None:
+    plot = article("灯泽", "zh", blocks=[Block(("故事",), "雷恩找到了灯。")])
+    # The opening question misses episode 7 and everything after 16. The arc ends at 20,
+    # and 28 is a stray.
+    pick = arc_picker(set(range(5, 17)) - {7}, {17, 18, 19, 20, 28})
+
+    found = await select_arc([season(30), plot], "Lantern Marsh", "Mistfall", pick, print)
+    assert episode_numbers(found) == list(range(5, 21))
+    assert found[-1].article.language == "zh"
+
+
+@pytest.mark.asyncio
+async def test_a_long_arc_is_followed_to_its_end_and_no_further() -> None:
+    pick = arc_picker(set(range(5, 11)), set(range(5, 36)))
+
+    found = await select_arc([season(60)], "Lantern Marsh", "Mistfall", pick, print)
+    assert episode_numbers(found) == list(range(5, 36))
+
     options = [f"option {n} " + "x" * 3000 for n in range(7)]
     sizes: list[int] = []
 

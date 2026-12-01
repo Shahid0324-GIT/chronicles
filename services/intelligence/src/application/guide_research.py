@@ -7,6 +7,7 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from pydantic import Field
 
@@ -135,6 +136,13 @@ ARC_KINDS = {"arc", "saga", "chapter", "season", "part", "volume", "quest", "sto
 # A named arc told in fewer passages than this is probably on a page not yet read.
 ENOUGH_MENTIONS = 4
 SOUGHT = 24
+# An episode's own entry, as against a list headed "Episodes".
+EPISODE = re.compile(r"Episode\b")
+# Unchosen episodes between two chosen ones that are taken as part of the arc.
+EPISODE_GAP = 3
+# Episodes asked about after the last chosen one, and how many times over.
+LOOK_AHEAD = 12
+LOOKS = 3
 
 
 def arc_words(subject: str) -> list[str]:
@@ -364,6 +372,77 @@ def select_summary(pages: list[Article], say: Report) -> list[Passage]:
     return _within_budget(found, say)
 
 
+Heading = tuple[str, tuple[str, ...]]
+
+
+def _described(passage: Passage) -> str:
+    """One heading and the opening of what is under it, as offered to a model."""
+    return (
+        f"{passage.article.title[:50]} | {' / '.join(passage.block.path)[:90]} | "
+        f"{passage.block.text[:160]}"
+    )
+
+
+def _episode_lists(groups: dict[Heading, list[Passage]]) -> list[list[Heading]]:
+    """Episode entries that follow one another on a page, in their order."""
+    lists: dict[Heading, list[Heading]] = {}
+    for url, path in groups:
+        if path and EPISODE.match(path[-1]):
+            lists.setdefault((url, path[:-1]), []).append((url, path))
+    return list(lists.values())
+
+
+async def _whole_arc(
+    groups: dict[Heading, list[Passage]],
+    chosen: set[Heading],
+    story: str,
+    subject: str,
+    infer: Infer,
+) -> set[Heading]:
+    """The chosen headings, plus episodes of the arc that a long question passed over.
+
+    An arc's episodes run together, so a short gap between two chosen ones is filled,
+    and what follows the last one is asked about on its own, where it cannot be lost
+    among other pages' headings.
+    """
+    found = set(chosen)
+    for episodes in _episode_lists(groups):
+        picked = [i for i, key in enumerate(episodes) if key in chosen]
+        if not picked:
+            continue
+        for before, after in pairwise(picked):
+            if after - before - 1 <= EPISODE_GAP:
+                found.update(episodes[before + 1 : after])
+        end = picked[-1]
+        for _look in range(LOOKS):
+            following = episodes[end + 1 : end + 1 + LOOK_AHEAD]
+            if not following:
+                break
+            told = [key for key in episodes[: end + 1] if key in found][-3:]
+            later = await choose(
+                f"These episodes of '{story}' belong to the arc the reader calls "
+                f"'{subject}': "
+                + json.dumps([_described(groups[k][0]) for k in told], ensure_ascii=False)
+                + " The numbered episodes below come straight after them. Pick every one "
+                "that still tells this arc, including how it ends. Pick none that begins "
+                "or belongs to another arc.",
+                [_described(groups[k][0]) for k in following],
+                infer,
+                LOOK_AHEAD,
+            )
+            # The arc runs on from where it stopped; a pick far beyond that is a stray.
+            reach = -1
+            for position in sorted(later):
+                if position - reach <= EPISODE_GAP + 1:
+                    reach = position
+            found.update(following[: reach + 1])
+            # Only an arc that reaches the last one offered can go on past it.
+            if reach < len(following) - 1:
+                break
+            end += len(following)
+    return found
+
+
 async def select_arc(
     pages: list[Article], story: str, subject: str, infer: Infer, say: Report
 ) -> list[Passage]:
@@ -383,21 +462,17 @@ async def select_arc(
         # Too many to offer: pages that name the arc come first.
         named = {a.url for a in pages if _mentions(a, words)}
         keys.sort(key=lambda k: k[0] not in named)
-    keys = keys[:250]
-    options = [
-        f"{groups[k][0].article.title[:50]} | {' / '.join(k[1])[:90]} | "
-        f"{groups[k][0].block.text[:160]}"
-        for k in keys
-    ]
+    offered = keys[:250]
     chosen = await choose(
         f"These are plot passages and episode summaries about '{story}'. Pick every one "
         f"that tells part of the arc the reader calls '{subject}', in story order, and "
         "none from other arcs.",
-        options,
+        [_described(groups[k][0]) for k in offered],
         infer,
         200,
     )
-    found = [passage for i in sorted(chosen) for passage in groups[keys[i]]]
+    picked = await _whole_arc(groups, {offered[i] for i in chosen}, story, subject, infer)
+    found = [passage for key in keys if key in picked for passage in groups[key]]
     if not found:
         raise ValueError(f"No passages about '{subject}' were found on the pages that were read")
     return _within_budget(found, say)

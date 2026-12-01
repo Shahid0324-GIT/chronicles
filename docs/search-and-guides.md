@@ -29,7 +29,9 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 3. Passages are chosen (a character's list entries, own page and the episode summaries naming
    them; plot sections; the arc's
    passages and episode summaries), within a size limit per language that keeps a page
-   inside the free allowances.
+   inside the free allowances. An arc's episodes follow one another, so a gap of up to three
+   between chosen ones is filled, and the episodes after the last chosen one are asked about
+   on their own: a long mixed question has skipped an arc's ending before.
 4. Japanese and Chinese passages are translated to English, spelling names as the English
    pages do. A reply much shorter than its original is dropped.
 5. Passages are sorted into sections, each section is written from its own passages, and
@@ -41,8 +43,9 @@ is fetched without it. Fandom is not used: its terms forbid automated reading.
 Events are told from the one language that tells them most fully, so a story is not told
 once per language; a summary adds later events from another language when that one stops
 sooner. Summaries leave side stories out. A finished page can be written again to pick up
-newer text or app fixes; unchanged steps are reused. A rewrite much shorter than the page
-it would replace is discarded, and the page says so.
+newer text or app fixes; unchanged steps are reused. A rewrite is discarded if it leaves a
+written section or the cast empty, or is much shorter than the page it would replace, and the
+page says so.
 
 Every paragraph lists its sources. Opening one shows the English text, the original when
 it was translated, and the page link.

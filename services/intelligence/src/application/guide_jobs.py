@@ -79,13 +79,26 @@ class GuideMaker(Protocol):
     ) -> ArtDirection | None: ...
 
 
-# A rewrite with less than this share of the earlier page's words is not kept.
+# A rewrite that loses a section, or keeps less than this share of the words, is not kept.
 KEPT_SHARE = 0.6
 
 
 def _length(guide: Guide) -> int:
     text = [p.text for s in guide.sections for p in s.paragraphs]
     return sum(len(t.split()) for t in [*text, *(m.text for m in guide.cast)])
+
+
+def _weaker(guide: Guide, earlier: Guide) -> str:
+    """How a rewrite is clearly worse than the page it would replace, or nothing."""
+    written = {s.heading for s in guide.sections if s.paragraphs}
+    lost = [f"'{s.heading}'" for s in earlier.sections if s.paragraphs and s.heading not in written]
+    if earlier.cast and not guide.cast:
+        lost.append("the cast")
+    if lost:
+        return f"lost {', '.join(lost)}"
+    if _length(guide) < _length(earlier) * KEPT_SHARE:
+        return f"came out much shorter ({_length(guide)} words against {_length(earlier)})"
+    return ""
 
 
 def story_key(story: str) -> str:
@@ -197,11 +210,8 @@ class GuideJobs:
             async with self.gate:
                 guide = await self.maker.make(job.request, report)
                 earlier = self.store.guide(job.key)
-                if earlier and _length(guide) < _length(earlier) * KEPT_SHARE:
-                    notice = (
-                        f"The new version came out much shorter ({_length(guide)} words "
-                        f"against {_length(earlier)}), so your earlier page was kept."
-                    )
+                if earlier and (worse := _weaker(guide, earlier)):
+                    notice = f"The new version {worse}, so your earlier page was kept."
                     job = job.model_copy(update={"notice": notice})
                     guide = earlier
                 else:
