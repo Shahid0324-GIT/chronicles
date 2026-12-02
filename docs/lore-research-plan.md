@@ -1,0 +1,134 @@
+# Plan: recall, then check (lore research)
+
+Status: **proposed on 2026-12-02. Nothing here is built.** Approve or change it before any code.
+
+## Goal
+
+You ask a lore question, such as "what caused the Cataclysm?" or "what was the Swarm Disaster?".
+An agent researches it without help during the run and writes a page that says what the game's
+texts support, what they contradict, what is only interpretation and what is still unanswered.
+
+Genshin Impact and Honkai: Star Rail are the first tests. Nothing in the code is specific to
+either, or to any website.
+
+## What the first test showed
+
+Groq and Gemini each answered the Cataclysm question from memory. Claude then checked the claims
+by hand against English game text on one database site.
+
+| | Gemini | Groq |
+|---|---|---|
+| Claims | 11 | 12 |
+| Confirmed | 3 | 2 |
+| Partly right or partly wrong | 4 | 1 |
+| Contradicted | 0 | 1 (its main story) |
+| Source named did not support it | 1 | none checked |
+| Not checked | 3 | 8 |
+
+- A model's memory is a useful list of leads, not a source.
+- The sources it names are unreliable. Some facts were in a different quest.
+- Both models were behind the game's current content.
+- This was one question, one run, and key lines were searched rather than whole texts read.
+
+## How a run works
+
+1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
+   These are leads and are never shown as fact.
+2. **Survey.** The agent searches for sources and for every name in the claims, in other
+   spellings too.
+3. **Check.** For each claim it reads the relevant texts and records what they say. It looks for
+   the claim itself, not only the source the model named.
+4. **Dig.** It follows new names found in the texts, and records what no model mentioned.
+5. **Challenge.** It goes back to the texts behind each conclusion and looks for texts that
+   disagree.
+6. **Write.** One pass, from the notes only.
+
+It stops when nothing is open, or when a limit is reached and the open parts are listed.
+
+### What the agent decides, and what code decides
+
+| The agent | Code |
+|---|---|
+| What to search, which result to read, which name to follow, when it is done | Which sites may be read, request pace, limits, and whether a quote is really in a page |
+
+The agent works with four actions: **search**, **read**, **note** and **finish**. There is no
+agent framework.
+
+### Labels
+
+| Label | Meaning |
+|---|---|
+| Confirmed | A text says it. Code has found the quoted words in the saved page |
+| Partly | A text supports some of it and not the rest, which is shown |
+| Contradicted | A text says otherwise |
+| Unchecked | From memory only, or no text was found. Never presented as fact |
+| Theory | Interpretation or "what if", kept on its own page |
+
+Each note keeps who is speaking, since characters and in-world books can be wrong, and the date
+the page was read.
+
+## Sources
+
+No site is written into the app. The agent finds sites by search and screens each one before
+reading it. Verdicts are remembered with their reason.
+
+| The site | Action |
+|---|---|
+| Refuses by robots rules, a block, a bot check or its terms | Never read |
+| Needs a login, or offers leaked or beta content | Never read |
+| Open licence, robots rules allow, no ban found | Read, and record why |
+| Robots rules allow, but no terms or licence ("grey") | Held for your one-time approval (recommended) |
+
+Project Amber is grey. You approved it for the test on 2026-12-02. No terms were seen on the
+pages opened. Game text belongs to HoYoverse: keep it local and never commit or share it. Read
+only what a question needs, slowly, and stop if the site blocks or objects.
+
+## The page you get
+
+A short answer, a timeline where texts support an order, the claims with their labels and
+evidence, what the models believed that did not hold up, and the open questions.
+
+## Keep it small
+
+- One loop and one notes file per question, saved after every step so a run can resume.
+- Reused: the model calls with saved replies, web search, site screening, the page reader and the
+  "quoted words must exist" check.
+- Not reused: the earlier research engine, and the multi-step sentence checker.
+- Starting limits, to be tuned: 20 searches, 40 pages, three visits per conclusion.
+
+## Risks
+
+1. **Finding the right text is the hard part, and is untested.** The database has lists of quests,
+   books and weapons but the test found no full-text search. The agent must choose by title,
+   follow names, and index what it has already read. It does not copy a whole site.
+2. **Pages are built in the browser, with sections behind tabs.** The reader must load each
+   section. Whether each has its own address needs checking.
+3. **Weak reasoning.** Free models may miss subtle links between texts.
+4. **Free limits.** A large question may take several days. Cost is not measured.
+5. **Cloud use.** Picked passages go to Groq and Gemini. Gemini's free tier may use them to
+   improve Google's products.
+6. **A source may disappear** or change its terms.
+
+## Order of work
+
+Each step has a pass mark. A failed step is reconsidered before the next one starts.
+
+| Step | Work | Pass mark |
+|---|---|---|
+| 0 | Repeat the recall and hand check for the Swarm Disaster, without app code | A readable source exists for Star Rail and settles at least half the claims |
+| 1 | Finding test: give a script only the claims and let it locate the texts | It finds the texts for at least 4 of the 6 claims the hand check settled |
+| 2 | Smallest agent: recall, check, dig, challenge, saved notes | On the Cataclysm it reaches the hand check's results unaided, and no "Confirmed" lacks a real quote |
+| 3 | The lore page in the app | You can follow every claim to its text |
+| 4 | Phanes, the Aeon War, Rubert's research, "what if" pages | Your judgement against your own knowledge |
+
+You know the lore: before step 2, list about five texts any good answer must find. The agent does
+not see the list.
+
+## Still to decide
+
+1. Grey sites: hold them for approval (recommended), or use them automatically within limits?
+2. May passages from grey sites go to Groq and Gemini in the app, not only in this test?
+3. Is the Cataclysm still the first question, or is there one you care about more?
+
+Approving this plan also means updating the rule in `AGENTS.md` that the app reads only sites you
+approved, to match your answer to the first question.
