@@ -67,6 +67,25 @@ judged each quote. The hand check had settled seven claims; the table above said
 - Asking about all claims at once over a long text missed answers, including most of Caribert.
   Ask about few claims over shorter parts.
 
+### Step 1 rerun, same pages (2026-12-02)
+
+Texts were read in parts of 18,000 characters, each page was asked only about the claims it had
+been chosen for, and a second question judged whether each quote bears on its claim.
+
+| | First run | Rerun |
+|---|---|---|
+| Quotes kept that bear on their claim (Claude's judgement) | 8 of 16 | 12 of 14 |
+| Settled claims with the right text | 5 of 7 | 5 of 7 |
+| Model calls | about 35 | 81 |
+
+- Both of the earlier misses in pages already read were found: Makoto, and the curses in Caribert.
+- One claim was lost, the Seven being summoned, because its page had not been chosen for it. **Ask
+  every part about every claim**; the two runs together found 6 of 7.
+- The judging question helps but is lenient about strength: it often answered "says" for a quote
+  that states only part of a claim. "Confirmed" needs every part of the claim covered.
+- The changes were made knowing where the first run failed, on the same pages. This is not a
+  clean test. At 81 calls a question, 500 free calls a day allow about six questions.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
