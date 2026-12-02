@@ -31,6 +31,23 @@ by hand against English game text on one database site.
 - Both models were behind the game's current content.
 - This was one question, one run, and key lines were searched rather than whole texts read.
 
+### Step 0: the Swarm Disaster (2026-12-02)
+
+The same test on Star Rail, using released texts on its Project Amber site.
+
+| | Gemini | Groq |
+|---|---|---|
+| Claims | 11 | 12 |
+| Confirmed | 2 | 0 |
+| Partly right or partly wrong | 5 | 0 |
+| Contradicted | 0 | 3 |
+| Not found | 4 | 9 |
+
+The source settled 7 of Gemini's 11 claims, so it passes on a usable set of leads. It settled
+10 of all 23, because most of Groq's claims described things no text mentioned. Use Gemini, not
+Groq, for recall. The site lists no quests, so the game mode named after the disaster was not
+read.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
@@ -76,7 +93,8 @@ reading it. Verdicts are remembered with their reason.
 | The site | Action |
 |---|---|
 | Refuses by robots rules, a block, a bot check or its terms | Never read |
-| Needs a login, or offers leaked or beta content | Never read |
+| Needs a login | Never read |
+| Leaked, beta or unreleased content | Never read. A site that offers it behind a setting may be read with the setting off |
 | Open licence, robots rules allow, no ban found | Read, and record why |
 | Robots rules allow, but no terms or licence ("grey") | Held for your one-time approval (recommended) |
 
@@ -127,9 +145,8 @@ not see the list.
 
 ## Still to decide
 
-1. Decided: grey sites are held for approval. Open: Star Rail's Project Amber site has an opt-in
-   switch for unreleased content. Is such a site never read, as the table says, or may its
-   released texts be read with the switch off?
+1. Decided: grey sites are held for approval. Star Rail's Project Amber is read for released
+   texts only, with its unreleased-content setting off.
 2. May passages from grey sites go to Groq and Gemini in the app, not only in this test?
 3. Is the Cataclysm still the first question, or is there one you care about more?
 

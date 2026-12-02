@@ -6,7 +6,7 @@ Chronicles is a budget-constrained story atlas built on free and local models. A
 
 - Model chain: Groq (`GROQ_API_KEY_1`), then Gemini (`GEMINI_API_KEY_1`), then local Ollama. One key per provider. Never rotate keys or accounts to get past a limit.
 - Fetch only from sites the user approved for that world; respect robots rules and terms, keep source links and licence notes, and send text to a cloud model only when that site is allowed for it.
-- Lore research (`docs/lore-research-plan.md`, approved 2026-12-02, not yet built) changes the rule above for that path only: a site with an open licence, robots rules that allow it and no ban may be read without per-site approval; a site without terms or a licence is held for the user's approval; a site that refuses, blocks, needs a login or offers leaked content is never read.
+- Lore research (`docs/lore-research-plan.md`, approved 2026-12-02, not yet built) changes the rule above for that path only: a site with an open licence, robots rules that allow it and no ban may be read without per-site approval; a site without terms or a licence is held for the user's approval; a site that refuses, blocks or needs a login is never read; leaked, beta or unreleased content is never read, so a site offering it behind a setting is read only with that setting off.
 - Story sources, caches and images live in git-ignored folders; never commit third-party text or art.
 - Every drafted item cites a saved source. Drafts are never presented as verified.
 
