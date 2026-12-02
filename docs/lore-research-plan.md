@@ -1,6 +1,7 @@
 # Plan: recall, then check (lore research)
 
-Status: **proposed on 2026-12-02. Nothing here is built.** Approve or change it before any code.
+Status: **approved on 2026-12-02, with grey sites held for approval. No agent is built yet.**
+Cloud use of grey-site text inside the app is still to be decided.
 
 ## Goal
 
@@ -126,7 +127,9 @@ not see the list.
 
 ## Still to decide
 
-1. Grey sites: hold them for approval (recommended), or use them automatically within limits?
+1. Decided: grey sites are held for approval. Open: Star Rail's Project Amber site has an opt-in
+   switch for unreleased content. Is such a site never read, as the table says, or may its
+   released texts be read with the switch off?
 2. May passages from grey sites go to Groq and Gemini in the app, not only in this test?
 3. Is the Cataclysm still the first question, or is there one you care about more?
 
