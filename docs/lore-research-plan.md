@@ -48,6 +48,25 @@ The source settled 7 of Gemini's 11 claims, so it passes on a usable set of lead
 Groq, for recall. The site lists no quests, so the game mode named after the disaster was not
 read.
 
+### Step 1: finding the texts (2026-12-02)
+
+A script got Gemini's Cataclysm claims without the sources it had named. From 1,071 titles on the
+site it chose 24 pages, read them, and kept only quotes that code found on the page. Claude then
+judged each quote. The hand check had settled seven claims; the table above said six in error.
+
+| Result | |
+|---|---|
+| Settled claims it found the right text for | 5 of 7 (passes) |
+| Missed | Makoto, although the page with the answer was read; Dragonspine, whose weapon story was not chosen |
+| Verified quotes that really bear on their claim | 8 of 16 |
+| Pages that contributed a useful quote | 3 of 24 |
+
+- Choosing pages by title works well enough.
+- **A quote that exists is not evidence.** Half the quotes were real lines about something else,
+  some marked as contradicting a claim. A claim needs a second question: does this quote say it?
+- Asking about all claims at once over a long text missed answers, including most of Caribert.
+  Ask about few claims over shorter parts.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
