@@ -140,6 +140,26 @@ test for what a text adds. Same question and approved site.
 Tuning prompts has not made it reliable. The next thing to test is whether a stronger model
 recalls and chooses better, using only titles, before any more reading.
 
+#### Is a stronger model better? (2026-12-04): yes
+
+Three runs each on the Cataclysm. Recall got the question alone; choosing got the question and the
+1,071 titles, and picked 12. No page was read. "Topics" are the seven the hand check settled,
+matched by keyword; "key texts" are the five it used.
+
+| Model | Claims | Topics recalled (of 7) | Key texts chosen (of 5) |
+|---|---|---|---|
+| gemini-3.5-flash-lite (used so far) | 10, 10, 9 | 4, 5, 4 | 1, 2, 1 |
+| gemini-3.5-flash | 16, 16, 16 | 6, 5, 7 | 3, 4, 3 |
+| Groq gpt-oss-120b (recall only) | 12, 10, 12 | 0, 1, 2 | not tried |
+
+- gemini-3.5-flash is clearly better at both, and steadier. It chose We Will Be Reunited, Caribert
+  and Transient Dreams every time, Akasha Pulses once, and the Dragonspine weapon never.
+- Its Dragonspine claims are about the dragon Durin, not the nail the weapon story describes.
+- Asked directly, the small model recalled 9 or 10 claims; inside the agent it gave 6, then 5.
+  The agent's recall prompts, the four sides most of all, cost leads.
+- gemini-3.8-flash returned errors. gemini-3.7-flash gave no reply before the time limit.
+- The free daily limit of gemini-3.5-flash has not been checked.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
