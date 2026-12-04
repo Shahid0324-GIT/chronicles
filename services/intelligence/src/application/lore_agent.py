@@ -27,13 +27,6 @@ OVERLAP = 800
 QUOTE_WORDS = 6
 JUDGE_BATCH = 12
 MAX_PARTS = 12
-# Recall is asked once from each side, so one answer's gaps do not decide what gets read.
-ANGLES = (
-    "what led to it and caused it",
-    "which people, powers and groups were concerned, and what each of them did",
-    "which places and things were concerned, and what happened to each",
-    "what followed and what it changed",
-)
 
 Label = Literal["confirmed", "partly", "contradicted", "unchecked"]
 Say = Callable[[str], None]
@@ -217,15 +210,25 @@ class Researcher:
         save: Callable[[Notes], None],
         say: Say,
         limits: Limits | None = None,
+        decide: Infer | None = None,
     ) -> None:
+        # Recalling and choosing what to read may use a stronger model than reading does.
+        self.decide = decide or infer
         self.sources, self.infer, self.save, self.say = sources, infer, save, say
         self.limits = limits or Limits()
         self.pages: dict[str, tuple[Entry, Page]] = {}
         self.seen: set[tuple[int, str]] = set()
         self.leads: list[tuple[str, str, str]] = []
 
-    async def ask(self, prompt: str, shape: type[Model], task: Task = "presentation") -> Model:
-        return shape.model_validate(await self.infer(prompt, shape, task))
+    async def ask(
+        self,
+        prompt: str,
+        shape: type[Model],
+        task: Task = "presentation",
+        decides: bool = False,
+    ) -> Model:
+        infer = self.decide if decides else self.infer
+        return shape.model_validate(await infer(prompt, shape, task))
 
     async def run(self, question: str) -> Notes:
         notes = await self.recall(question)
@@ -256,46 +259,24 @@ class Researcher:
         return notes
 
     async def recall(self, question: str) -> Notes:
-        """Leads from memory: asked from several sides, then merged."""
-        leads: list[RecalledClaim] = []
-        unanswered: list[str] = []
-        for angle in ANGLES:
-            prompt = (
-                "Answer from memory. These are only leads that will be checked against the "
-                "story's own texts. Look at the question from one side only, given in "
-                "'side'. Give up to 8 short claims, each about one thing and naming the "
-                "people and places it means; include lesser-known ones. Give fewer when you "
-                "know fewer, and never pad. 'kind' is stated, inferred or theory. In 'open' "
-                "list what the story has not answered.\n"
-                'Return only JSON: {"claims":[{"claim":"","kind":"stated"}],"open":[""]}\n'
-                + json.dumps({"question": question, "side": angle}, ensure_ascii=False)
-            )
-            reply = await self.ask(prompt, Recall)
-            leads += reply.claims
-            unanswered += reply.open
+        """Leads from memory, from the model that decides."""
         prompt = (
-            "These claims were recalled from several sides of one question. Merge only those "
-            "that say the same thing, and keep every different person, place, event and "
-            f"cause. Return at most {self.limits.claims} claims, the most telling first, and "
-            "the different open questions. Add nothing new.\n"
+            "Answer from your own knowledge only. These are leads that will be checked "
+            "against the story's own texts. Give up to 16 short claims, each about one "
+            "thing, naming the people and places it means; include lesser-known ones. Give "
+            "fewer when you know fewer, and never pad. 'kind' is stated, inferred or "
+            "theory. In 'open' list what the story has not answered.\n"
             'Return only JSON: {"claims":[{"claim":"","kind":"stated"}],"open":[""]}\n'
-            + json.dumps(
-                {
-                    "question": question,
-                    "claims": [{"claim": c.claim, "kind": c.kind} for c in leads],
-                    "open": unanswered,
-                },
-                ensure_ascii=False,
-            )
+            + json.dumps({"question": question}, ensure_ascii=False)
         )
-        merged = await self.ask(prompt, Recall)
+        reply = await self.ask(prompt, Recall, decides=True)
         claims = [
             Claim(number=number, text=item.claim, parts=[item.claim], kind=item.kind)
-            for number, item in enumerate(merged.claims[: self.limits.claims], 1)
+            for number, item in enumerate(reply.claims[: self.limits.claims], 1)
         ]
         await self.split(claims)
         self.say(f"Recalled {len(claims)} claims to check")
-        return Notes(question=question, claims=claims, open=merged.open)
+        return Notes(question=question, claims=claims, open=reply.open)
 
     async def split(self, claims: list[Claim]) -> None:
         """Break each claim into single facts, so one quote cannot confirm a whole list."""
@@ -361,7 +342,7 @@ class Researcher:
                 ensure_ascii=False,
             )
         )
-        reply = await self.ask(prompt, Choice)
+        reply = await self.ask(prompt, Choice, decides=True)
         numbers = dict.fromkeys(p.title for p in reply.read if p.title in unread)
         return [unread[n] for n in list(numbers)[:room]], reply.done, reply.why
 

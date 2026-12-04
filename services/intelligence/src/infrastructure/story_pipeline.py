@@ -47,13 +47,18 @@ def model_calls(
     attempts: int = MAX_ATTEMPTS,
     checker: str = "",
     only: str = "",
+    gemini_model: str = "",
 ) -> Infer:
     """Model calls that reuse saved replies and wait out free-tier limits.
 
     ``checker`` names the cloud provider asked first to verify text; the others follow.
     ``only`` names the single cloud provider that may be sent anything.
+    ``gemini_model`` replaces the configured Gemini model for these calls.
     """
-    writing = create_inference(Settings())
+    settings = Settings()
+    if gemini_model:
+        settings.gemini_model = gemini_model
+    writing = create_inference(settings)
     if only:
         writing.cloud = [p for p in writing.cloud if p.name == only]
     checking = writing
@@ -67,6 +72,8 @@ def model_calls(
         # The default rules are left out of the key, so earlier saved replies still match.
         if rules != PACK_RULES:
             asked.append(rules)
+        if gemini_model:
+            asked.append(gemini_model)
         key = hashlib.sha256(json.dumps(asked, ensure_ascii=False).encode()).hexdigest()
         saved = cache / f"{key}.json"
         if saved.exists():

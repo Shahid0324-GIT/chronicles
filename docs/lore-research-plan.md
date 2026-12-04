@@ -160,6 +160,31 @@ matched by keyword; "key texts" are the five it used.
 - gemini-3.8-flash returned errors. gemini-3.7-flash gave no reply before the time limit.
 - The free daily limit of gemini-3.5-flash has not been checked.
 
+#### Third run, stronger model deciding (2026-12-04)
+
+gemini-3.5-flash recalls (one direct question again) and chooses texts; the small model still
+reads and judges.
+
+| | First run | Second run | Third run |
+|---|---|---|---|
+| Claims recalled | 6 | 5 | 14 |
+| Texts read / supplying evidence | 22 / 6 | 20 / 4 | 30 / 12 |
+| Hand-check results reached (of 7) | 4 | 1 | 4 |
+| Claims confirmed / partly / unchecked | 10 / 3 / 1 | 2 / 1 / 4 | 6 / 8 / 5 |
+| Model calls | 92 | 80 | 139 |
+
+- Reached: the date, Makoto, Rukkhadevata and the curses. Missed: Khaenri'ah having no god, the
+  Seven being summoned (neither was recalled, so neither was recorded although the quests were
+  read) and Dragonspine's nail (its weapon story was never chosen).
+- Much more material, including the Five Sinners, Durin and Kitsune Saiguu.
+- Of six "Confirmed", one overstates: its quote is about an older disaster. Three of the six are
+  vague lines from texts that do not help answer the question.
+- The judge is now strict the other way: "partly" for facts a reader would accept, such as a
+  place being in a country.
+- It stopped at the 30-page limit and twice waited on a rate limit.
+
+**Still failed.** About 140 calls a question allows about three a day.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.

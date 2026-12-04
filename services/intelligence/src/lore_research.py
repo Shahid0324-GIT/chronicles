@@ -21,6 +21,8 @@ from src.infrastructure.story_pipeline import model_calls
 
 # Recall and checking use one model; a site's text goes only to the model it was approved for.
 MODEL = "gemini"
+# A stronger one recalls and chooses texts; reading takes most calls and stays on the small one.
+DECIDER = "gemini-3.5-flash"
 
 
 def say(message: str) -> None:
@@ -47,9 +49,12 @@ async def research(folder: Path, question: str) -> Path:
         page.write_text(render(notes), encoding="utf-8")
 
     infer = model_calls(folder / "cache", True, say, rules=LORE_RULES, only=MODEL)
+    decide = model_calls(
+        folder / "cache", True, say, rules=LORE_RULES, only=MODEL, gemini_model=DECIDER
+    )
     sources = LoreSites(usable, folder)
     try:
-        await Researcher(sources, infer, save, say).run(question)
+        await Researcher(sources, infer, save, say, decide=decide).run(question)
     finally:
         await sources.close()
     return page

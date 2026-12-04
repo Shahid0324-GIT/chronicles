@@ -3,7 +3,6 @@ import json
 import pytest
 
 from src.application.lore_agent import (
-    ANGLES,
     Claim,
     Entry,
     Evidence,
@@ -135,16 +134,18 @@ async def test_the_agent_labels_claims_from_quotes_it_can_find():
     assert "Unchecked (from memory, not fact)" in page
 
 
-async def test_recall_asks_every_side_and_splits_what_it_merges():
-    asked = []
-    notes = await Researcher(Shelf(), model(asked), lambda n: None, print).run("What happened?")
-    recalls = [d for name, d in asked if name == "Recall"]
-    assert len({d["side"] for d in recalls if "side" in d}) == len(ANGLES)
-    assert len(recalls) == len(ANGLES) + 1 and "claims" in recalls[-1]
+async def test_the_deciding_model_recalls_and_chooses_and_the_other_reads():
+    reading, deciding = [], []
+    agent = Researcher(Shelf(), model(reading), lambda n: None, print, decide=model(deciding))
+    notes = await agent.run("What happened?")
+    assert [name for name, _ in deciding][0] == "Recall"
+    assert {name for name, _ in deciding} == {"Recall", "Choice"}
+    assert all("unread_titles" in d for name, d in deciding if name == "Choice")
+    assert not any(name == "Recall" or "unread_titles" in d for name, d in reading)
     # A claim the splitter skips keeps its own words as its one fact.
     assert notes.claims[2].parts == ["A dragon burned the library."]
     # What the texts raised is split too.
-    assert sum(name == "Split" for name, _ in asked) == 2
+    assert sum(name == "Split" for name, _ in reading) == 2
 
 
 async def test_every_part_of_a_text_is_asked_about_every_claim():
