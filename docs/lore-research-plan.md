@@ -1,7 +1,8 @@
 # Plan: recall, then check (lore research)
 
-Status: **approved on 2026-12-02, with grey sites held for approval. No agent is built yet.**
-Cloud use of grey-site text inside the app is still to be decided.
+Status: **approved on 2026-12-02, with grey sites held for approval. Step 2 is built as a command
+and failed its pass mark on 2026-12-04; step 3 has not started.**
+On 2026-12-04 you allowed Project Amber passages to go to Gemini inside the app.
 
 ## Goal
 
@@ -85,6 +86,37 @@ been chosen for, and a second question judged whether each quote bears on its cl
   that states only part of a claim. "Confirmed" needs every part of the claim covered.
 - The changes were made knowing where the first run failed, on the same pages. This is not a
   clean test. At 81 calls a question, 500 free calls a day allow about six questions.
+
+### Step 2: the first agent (2026-12-04)
+
+`python -m src.lore_research genshin "<question>"`, run from `services/intelligence`. The approved
+sites are listed in the git-ignored `library/_lore/<world>/sites.json`; only those approved for
+Gemini are read. Notes are saved beside it. It does not yet search the web for new sites.
+
+One run on the Cataclysm, unaided. Claude compared it with the hand check.
+
+| | |
+|---|---|
+| Claims recalled | 6, mostly compound (the earlier test recalled 11) |
+| Texts read | 22 in three rounds; 6 supplied evidence |
+| Hand-check results reached | 4 of 7: the date, no god, Makoto's death, the curses |
+| Missed | The Seven being summoned and Rukkhadevata (their quest was never chosen); Dragonspine |
+| Also found | Alberich founding the Abyss Order, the two curses by ancestry |
+| Quotes shown that are not in the text | 0 (code checks) |
+| "Confirmed" labels that overstate their quote | At least 2 of 10 |
+| Disagreements found by the challenge visit | 0 |
+| Model calls | 92 |
+
+**Failed**, for these reasons:
+
+- A claim is only as strict as its parts. "The Seven, Gold, the sibling and Dainslief were
+  involved" was one part, and a quote about Dainslief alone confirmed it. Claims found in the
+  texts are never split at all.
+- Recall gave few leads: nothing about Rukkhadevata or Dragonspine, so nothing aimed the reading
+  at them.
+- Claims raised from the texts were often true but beside the question (hilichurl masks, a
+  mechanised god).
+- The three-round limit stopped it with parts still open.
 
 ## How a run works
 
@@ -185,7 +217,7 @@ not see the list.
 
 1. Decided: grey sites are held for approval. Star Rail's Project Amber is read for released
    texts only, with its unreleased-content setting off.
-2. May passages from grey sites go to Groq and Gemini in the app, not only in this test?
+2. Decided on 2026-12-04: Project Amber passages may go to Gemini in the app. Not to Groq.
 3. Is the Cataclysm still the first question, or is there one you care about more?
 
 Approving this plan also means updating the rule in `AGENTS.md` that the app reads only sites you

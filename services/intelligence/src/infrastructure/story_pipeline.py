@@ -46,14 +46,18 @@ def model_calls(
     rules: str = PACK_RULES,
     attempts: int = MAX_ATTEMPTS,
     checker: str = "",
+    only: str = "",
 ) -> Infer:
     """Model calls that reuse saved replies and wait out free-tier limits.
 
     ``checker`` names the cloud provider asked first to verify text; the others follow.
+    ``only`` names the single cloud provider that may be sent anything.
     """
     writing = create_inference(Settings())
+    if only:
+        writing.cloud = [p for p in writing.cloud if p.name == only]
     checking = writing
-    if checker:
+    if checker and not only:
         checking = create_inference(Settings())
         checking.cloud.sort(key=lambda provider: provider.name != checker)
     cache.mkdir(parents=True, exist_ok=True)
