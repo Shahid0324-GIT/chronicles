@@ -118,6 +118,28 @@ One run on the Cataclysm, unaided. Claude compared it with the hand check.
   mechanised god).
 - The three-round limit stopped it with parts still open.
 
+#### Second run, after three fixes (2026-12-04): worse
+
+Changed: recall from four sides and then merged; every claim split into single facts; a stricter
+test for what a text adds. Same question and approved site.
+
+| | First run | Second run |
+|---|---|---|
+| Claims recalled | 6 | 5 (each side gave only 1 or 2) |
+| Texts read | 22 | 20 |
+| Hand-check results reached | 4 of 7 | 1 of 7 (Makoto) |
+| "Confirmed" that overstate their quote | at least 2 of 10 | 1 of 2 |
+| Model calls | 92 | 80 |
+
+- Asking from four sides did not bring more leads.
+- The main quest holding most answers, We Will Be Reunited, was not chosen in any round.
+- The splitter still left some compound claims whole.
+- Recall and the choice of texts swing widely between runs: the same Gemini model gave 11, 6 and
+  5 claims. With one run each, the fixes cannot be told apart from that swing.
+
+Tuning prompts has not made it reliable. The next thing to test is whether a stronger model
+recalls and chooses better, using only titles, before any more reading.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.

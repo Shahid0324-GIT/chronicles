@@ -3,6 +3,7 @@ import json
 import pytest
 
 from src.application.lore_agent import (
+    ANGLES,
     Claim,
     Entry,
     Evidence,
@@ -47,12 +48,23 @@ def model(asked):
         if schema.__name__ == "Recall":
             return schema(
                 claims=[
-                    {"claim": "A nail destroyed the city.", "parts": ["A nail fell."]},
-                    {
-                        "claim": "The wardens gathered and fought.",
-                        "parts": ["The wardens gathered.", "The wardens fought."],
-                    },
+                    {"claim": "A nail destroyed the city."},
+                    {"claim": "The wardens gathered and fought."},
                     {"claim": "A dragon burned the library."},
+                ]
+            )
+        if schema.__name__ == "Split":
+            facts = {
+                "A nail destroyed the city.": ["A nail fell."],
+                "The wardens gathered and fought.": [
+                    "The wardens gathered.",
+                    "The wardens fought.",
+                ],
+            }
+            return schema(
+                claims=[
+                    {"number": int(n), "facts": facts.get(text, [])}
+                    for n, text in data["claims"].items()
                 ]
             )
         if schema.__name__ == "Choice":
@@ -121,6 +133,18 @@ async def test_the_agent_labels_claims_from_quotes_it_can_find():
     page = render(notes)
     assert "No text for: The wardens fought." in page
     assert "Unchecked (from memory, not fact)" in page
+
+
+async def test_recall_asks_every_side_and_splits_what_it_merges():
+    asked = []
+    notes = await Researcher(Shelf(), model(asked), lambda n: None, print).run("What happened?")
+    recalls = [d for name, d in asked if name == "Recall"]
+    assert len({d["side"] for d in recalls if "side" in d}) == len(ANGLES)
+    assert len(recalls) == len(ANGLES) + 1 and "claims" in recalls[-1]
+    # A claim the splitter skips keeps its own words as its one fact.
+    assert notes.claims[2].parts == ["A dragon burned the library."]
+    # What the texts raised is split too.
+    assert sum(name == "Split" for name, _ in asked) == 2
 
 
 async def test_every_part_of_a_text_is_asked_about_every_claim():

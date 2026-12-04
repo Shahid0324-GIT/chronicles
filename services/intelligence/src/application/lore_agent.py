@@ -26,6 +26,14 @@ PART = 18_000
 OVERLAP = 800
 QUOTE_WORDS = 6
 JUDGE_BATCH = 12
+MAX_PARTS = 12
+# Recall is asked once from each side, so one answer's gaps do not decide what gets read.
+ANGLES = (
+    "what led to it and caused it",
+    "which people, powers and groups were concerned, and what each of them did",
+    "which places and things were concerned, and what happened to each",
+    "what followed and what it changed",
+)
 
 Label = Literal["confirmed", "partly", "contradicted", "unchecked"]
 Say = Callable[[str], None]
@@ -55,7 +63,7 @@ class Sources(Protocol):
 
 @dataclass(frozen=True)
 class Limits:
-    claims: int = 12
+    claims: int = 24
     found: int = 12
     rounds: int = 3
     pages_per_round: int = 10
@@ -117,13 +125,21 @@ class Notes(BaseModel):
 
 class RecalledClaim(BaseModel):
     claim: str = Field(max_length=600)
-    parts: list[str] = Field(default_factory=list, max_length=5)
     kind: str = Field(default="stated", max_length=20)
 
 
 class Recall(BaseModel):
-    claims: list[RecalledClaim] = Field(max_length=24)
+    claims: list[RecalledClaim] = Field(max_length=40)
     open: list[str] = Field(default_factory=list, max_length=12)
+
+
+class SplitClaim(BaseModel):
+    number: int
+    facts: list[str] = Field(max_length=24)
+
+
+class Split(BaseModel):
+    claims: list[SplitClaim] = Field(max_length=40)
 
 
 class Pick(BaseModel):
@@ -149,14 +165,14 @@ class NewMatter(BaseModel):
 
 
 class Extract(BaseModel):
-    evidence: list[Quoted] = Field(default_factory=list, max_length=30)
+    evidence: list[Quoted] = Field(default_factory=list, max_length=60)
     new: list[NewMatter] = Field(default_factory=list, max_length=8)
 
 
 class Judged(BaseModel):
     number: int
-    states: list[int] = Field(default_factory=list, max_length=8)
-    contradicts: list[int] = Field(default_factory=list, max_length=8)
+    states: list[int] = Field(default_factory=list, max_length=MAX_PARTS)
+    contradicts: list[int] = Field(default_factory=list, max_length=MAX_PARTS)
     why: str = Field(default="", max_length=300)
 
 
@@ -240,28 +256,68 @@ class Researcher:
         return notes
 
     async def recall(self, question: str) -> Notes:
-        prompt = (
-            "Answer from memory. These are only leads that will be checked against the "
-            f"story's own texts. Give up to {self.limits.claims} short claims that answer "
-            "the question; give fewer when you know fewer, and never pad. Split each claim "
-            "into 'parts': the separate facts it asserts, each checkable on its own, each a "
-            "full sentence. 'kind' is stated, inferred or theory. In 'open' list what the "
-            "story has not answered.\n"
-            'Return only JSON: {"claims":[{"claim":"","parts":[""],"kind":"stated"}],'
-            '"open":[""]}\n' + json.dumps({"question": question}, ensure_ascii=False)
-        )
-        reply = await self.ask(prompt, Recall)
-        claims = [
-            Claim(
-                number=number,
-                text=item.claim,
-                parts=item.parts or [item.claim],
-                kind=item.kind,
+        """Leads from memory: asked from several sides, then merged."""
+        leads: list[RecalledClaim] = []
+        unanswered: list[str] = []
+        for angle in ANGLES:
+            prompt = (
+                "Answer from memory. These are only leads that will be checked against the "
+                "story's own texts. Look at the question from one side only, given in "
+                "'side'. Give up to 8 short claims, each about one thing and naming the "
+                "people and places it means; include lesser-known ones. Give fewer when you "
+                "know fewer, and never pad. 'kind' is stated, inferred or theory. In 'open' "
+                "list what the story has not answered.\n"
+                'Return only JSON: {"claims":[{"claim":"","kind":"stated"}],"open":[""]}\n'
+                + json.dumps({"question": question, "side": angle}, ensure_ascii=False)
             )
-            for number, item in enumerate(reply.claims[: self.limits.claims], 1)
+            reply = await self.ask(prompt, Recall)
+            leads += reply.claims
+            unanswered += reply.open
+        prompt = (
+            "These claims were recalled from several sides of one question. Merge only those "
+            "that say the same thing, and keep every different person, place, event and "
+            f"cause. Return at most {self.limits.claims} claims, the most telling first, and "
+            "the different open questions. Add nothing new.\n"
+            'Return only JSON: {"claims":[{"claim":"","kind":"stated"}],"open":[""]}\n'
+            + json.dumps(
+                {
+                    "question": question,
+                    "claims": [{"claim": c.claim, "kind": c.kind} for c in leads],
+                    "open": unanswered,
+                },
+                ensure_ascii=False,
+            )
+        )
+        merged = await self.ask(prompt, Recall)
+        claims = [
+            Claim(number=number, text=item.claim, parts=[item.claim], kind=item.kind)
+            for number, item in enumerate(merged.claims[: self.limits.claims], 1)
         ]
+        await self.split(claims)
         self.say(f"Recalled {len(claims)} claims to check")
-        return Notes(question=question, claims=claims, open=reply.open)
+        return Notes(question=question, claims=claims, open=merged.open)
+
+    async def split(self, claims: list[Claim]) -> None:
+        """Break each claim into single facts, so one quote cannot confirm a whole list."""
+        if not claims:
+            return
+        prompt = (
+            "Break each numbered claim into the single facts it asserts. One fact has one "
+            "subject, one act or property and at most one object. A list of names becomes "
+            "one fact per name; a cause, a time, a place, a purpose and a result are each "
+            "their own fact. Write each fact as a full sentence that can be checked alone. "
+            "Add nothing and drop nothing.\n"
+            'Return only JSON: {"claims":[{"number":1,"facts":[""]}]}\n'
+            + json.dumps({"claims": {c.number: c.text for c in claims}}, ensure_ascii=False)
+        )
+        reply = await self.ask(prompt, Split)
+        facts = {item.number: [f for f in item.facts if f.strip()] for item in reply.claims}
+        for claim in claims:
+            found = facts.get(claim.number, [])
+            # A claim with more facts than fit stays unconfirmable rather than losing some.
+            if len(found) > MAX_PARTS:
+                found = [*found[: MAX_PARTS - 1], " ".join(found[MAX_PARTS - 1 :])]
+            claim.parts = found or [claim.text]
 
     def standing(self, notes: Notes) -> list[dict[str, object]]:
         return [
@@ -431,9 +487,11 @@ class Researcher:
         if not leads or room <= 0:
             return
         prompt = (
-            f"These statements came up while reading. Pick up to {room} that help answer "
-            "the question and are not already covered by a claim, merging repeats. Return "
-            "their numbers, most important first, in 'read'; leave 'done' false.\n"
+            f"These statements came up while reading. Pick at most {room}, and only those "
+            "that themselves answer part of the question: remove one and the answer would "
+            "lose something. Sharing its people or places is not enough. Leave out repeats "
+            "and anything a claim already covers; picking none is fine. Return their "
+            "numbers, most important first, in 'read'; leave 'done' false.\n"
             'Return only JSON: {"read":[{"title":1,"why":""}],"done":false,"why":""}\n'
             + json.dumps(
                 {
@@ -460,6 +518,7 @@ class Researcher:
             added.append(claim)
             entry, page = self.pages[url]
             candidates += self.candidate(claim, quote, "", entry, page)
+        await self.split(added)
         await self.judge(notes, candidates)
         # A statement its own quote does not carry is dropped, not listed as unchecked.
         notes.claims = [c for c in notes.claims if c not in added or c.evidence]
