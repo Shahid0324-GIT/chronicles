@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -27,8 +28,10 @@ from src.application.site_suggest import refusal
 from src.infrastructure.web_search import RobotsPermission
 
 PAUSE = 2.5
-MAX_SECTIONS = 7
-MAX_SCROLLS = 40
+MAX_SECTIONS = 40
+MAX_SCROLLS = 600
+# Reading stops after this many pages in a row could not be read.
+MAX_FAILURES = 15
 CHALLENGES = ("verify you are human", "checking your browser", "captcha")
 
 
@@ -40,10 +43,14 @@ class Setting(BaseModel):
 
 
 class Sections(BaseModel):
-    """Pages whose address contains ``match`` hold further sections at ``?parameter=n``."""
+    """Pages whose address contains ``match`` hold further text at ``?parameter=value``.
+
+    The values are those listed, or else 1, 2, 3 and on until the pages repeat.
+    """
 
     match: str
     parameter: str
+    values: list[str] = Field(default_factory=list)
 
 
 class LoreSite(BaseModel):
@@ -56,7 +63,7 @@ class LoreSite(BaseModel):
     # Which cloud model may be sent this site's text.
     cloud: str = ""
     unreleased: Setting | None = None
-    sections: Sections | None = None
+    sections: list[Sections] = Field(default_factory=list)
 
 
 class LoreSites:
@@ -102,33 +109,78 @@ class LoreSites:
         return entries
 
     async def read(self, entry: Entry) -> TextPage:
-        saved = self.folder / "pages" / (hashlib.sha256(entry.url.encode()).hexdigest() + ".json")
+        saved = self.saved_at(entry.url)
         if saved.is_file():
             return TextPage(**json.loads(saved.read_text("utf-8")))
         site = self.site(entry.url)
         texts = [await self._text(await self._open(site, entry.url))]
-        if site.sections and site.sections.match in entry.url:
-            lines = set(texts[0].split("\n"))
-            for number in range(1, MAX_SECTIONS):
-                url = f"{entry.url}?{site.sections.parameter}={number}"
-                try:
-                    text = await self._text(await self._open(site, url))
-                except SourceRejected as error:
-                    if str(error) != "source_has_no_usable_text":
-                        raise
-                    break
-                # A number past the last section shows a page already seen.
-                if text == texts[0] and number > 1 or text == texts[-1]:
-                    break
-                if set(text.split("\n")) <= lines:
-                    continue
-                lines |= set(text.split("\n"))
-                texts.append(text)
+        for sections in site.sections:
+            if sections.match in entry.url:
+                texts += await self._sections(site, entry.url, sections, texts[0])
         whole = "\n".join(dict.fromkeys(line for text in texts for line in text.split("\n")))
         page = TextPage(entry.url, whole, date.today().isoformat())
         saved.parent.mkdir(parents=True, exist_ok=True)
         saved.write_text(json.dumps(asdict(page), ensure_ascii=False), "utf-8")
         return page
+
+    def saved_at(self, url: str) -> Path:
+        return self.folder / "pages" / (hashlib.sha256(url.encode()).hexdigest() + ".json")
+
+    async def _sections(
+        self, site: LoreSite, url: str, sections: Sections, first: str
+    ) -> list[str]:
+        texts: list[str] = []
+        lines = set(first.split("\n"))
+        for value in sections.values or [str(n) for n in range(1, MAX_SECTIONS)]:
+            try:
+                address = f"{url}?{sections.parameter}={value}"
+                text = await self._text(await self._open(site, address))
+            except SourceRejected as error:
+                if str(error) != "source_has_no_usable_text":
+                    raise
+                break
+            new = set(text.split("\n")) - lines
+            if not new:
+                # A number past the last section shows a page already seen.
+                if sections.values or value == "1":
+                    continue
+                break
+            lines |= new
+            texts.append(text)
+        return texts
+
+    async def gather(self, say: Callable[[str], None]) -> None:
+        """Save every listed text, in the order the lists are given. Safe to run again."""
+        entries = await self.titles()
+        waiting = [e for e in entries if not self.saved_at(e.url).is_file()]
+        say(f"{len(entries)} texts listed, {len(waiting)} still to save")
+        failed = 0
+        for number, entry in enumerate(waiting, 1):
+            try:
+                await self.read(entry)
+                failed = 0
+            except (SourceRejected, PlaywrightError) as error:
+                failed += 1
+                say(f"  could not read {entry.url}: {str(error)[:80]}")
+                if failed >= MAX_FAILURES:
+                    raise SystemExit("too many texts in a row could not be read") from None
+            if number % 100 == 0:
+                say(f"  {number} of {len(waiting)}, now {entry.kind}")
+        say("Library saved")
+
+    def library(self) -> list[tuple[Entry, TextPage]]:
+        """Every listed text already saved; nothing is fetched."""
+        found: list[tuple[Entry, TextPage]] = []
+        for site in self.sites:
+            index = self.folder / f"index-{urlsplit(site.address).hostname}.json"
+            if not index.is_file():
+                continue
+            for item in json.loads(index.read_text("utf-8")):
+                saved = self.saved_at(item["url"])
+                if saved.is_file():
+                    page = TextPage(**json.loads(saved.read_text("utf-8")))
+                    found.append((Entry(**item), page))
+        return found
 
     async def _open(self, site: LoreSite, url: str) -> Page:
         self.site(url)
@@ -146,7 +198,7 @@ class LoreSites:
                 # The site is refusing; nothing further is asked of it.
                 raise SystemExit(f"{url} refused ({reply.status}); stopping")
             await self._page.wait_for_function(
-                "() => (document.querySelector('main')?.innerText.length || 0) > 150",
+                "() => (document.querySelector('main')?.innerText.length || 0) > 80",
                 timeout=25_000,
             )
         except PlaywrightError:
@@ -193,7 +245,7 @@ class LoreSites:
                 name = " ".join(text.split()) or ("" if slug.isdigit() else slug)
                 seen[href] = name or seen.get(href, "")
             before = await page.evaluate("() => window.scrollY")
-            await page.mouse.wheel(0, 1400)
+            await page.mouse.wheel(0, 900)
             await asyncio.sleep(0.4)
             if await page.evaluate("() => window.scrollY") == before and step > 3:
                 break

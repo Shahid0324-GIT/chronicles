@@ -2,180 +2,122 @@ import json
 
 import pytest
 
-from src.application.lore_agent import (
-    Claim,
-    Entry,
-    Evidence,
-    Notes,
-    Page,
-    Researcher,
-    locate,
-    parts_of,
-    plain,
-    render,
-)
+from src.application.lore_agent import Entry, Limits, Page, Researcher, holds, render
+from src.application.lore_search import Library, passages
 from src.application.research import SourceRejected
 from src.infrastructure.lore_sites import LoreSite, LoreSites
 
-TEXT = (
+CITY = (
     "Narrator: The old city fell when the sky cast down a great nail upon it.\n"
-    "Elder: Yet some of us say the frost had taken the city long before that day.\n"
-    "Scribe: The seven wardens all gathered at the gate of the lower kingdom."
+    "Elder: The Hollow King dug too deep for the dark light before that day."
 )
-ENTRIES = [
-    Entry("book", "The Fallen City", "https://texts.test/1"),
-    Entry("book", "Locked", "https://texts.test/2"),
+KING = "Scribe: The Hollow King dug beneath the world because he feared his own death."
+
+
+def text(number, title, body):
+    url = f"https://texts.test/books/{number}"
+    return Entry("book", title, url), Page(url, body, "2026-12-04")
+
+
+TEXTS = [
+    text(1, "The Fallen City", CITY),
+    text(2, "A Scribe's Page", KING),
+    text(3, "Recipes", "Boil the river fish with salt and serve it while it is still warm."),
 ]
 
 
-class Shelf:
-    async def titles(self):
-        return ENTRIES
-
-    async def read(self, entry):
-        if entry.title == "Locked":
-            raise SourceRejected("source_has_no_usable_text")
-        return Page(entry.url, TEXT, "2026-12-04")
-
-
 def model(asked):
-    """A fake that quotes one true line, one invented line and one line against."""
+    """Searches for what it was told, then follows the king a reading turned up."""
 
     async def infer(prompt, schema, task):
         data = json.loads(prompt[prompt.rindex("\n{") + 1 :])
         asked.append((schema.__name__, data))
-        if schema.__name__ == "Recall":
-            return schema(
-                claims=[
-                    {"claim": "A nail destroyed the city."},
-                    {"claim": "The wardens gathered and fought."},
-                    {"claim": "A dragon burned the library."},
-                ]
-            )
-        if schema.__name__ == "Split":
-            facts = {
-                "A nail destroyed the city.": ["A nail fell."],
-                "The wardens gathered and fought.": [
-                    "The wardens gathered.",
-                    "The wardens fought.",
-                ],
-            }
-            return schema(
-                claims=[
-                    {"number": int(n), "facts": facts.get(text, [])}
-                    for n, text in data["claims"].items()
-                ]
-            )
-        if schema.__name__ == "Choice":
-            if "statements" in data:
-                return schema(read=[{"title": 1}])
-            return schema(read=[{"title": n} for n in map(int, data["unread_titles"])])
-        if schema.__name__ == "Extract":
-            if "conclusions" in data:
-                return schema(
-                    evidence=[
-                        {"claim": 1, "quote": "the frost had taken the city long before that day"}
-                    ]
+        if schema.__name__ == "Plan":
+            if "Hollow King" in data["names_seen"]:
+                return schema(searches=["king feared death"])
+            return schema(searches=["city fell nail"])
+        if schema.__name__ == "Reading":
+            findings = []
+            for key, passage in data["passages"].items():
+                line = passage["text"].split("\n")[0].split(": ", 1)[-1]
+                findings.append({"passage": key, "statement": line, "quote": line})
+                findings.append(
+                    {"passage": key, "statement": "Invented.", "quote": "words that are not there"}
                 )
+            return schema(findings=findings, names=["Hollow King"])
+        if schema.__name__ == "Trims":
             return schema(
-                evidence=[
-                    {
-                        "claim": 1,
-                        "quote": "the sky cast down a great nail upon it",
-                        "speaker": "Narrator",
-                    },
-                    {"claim": 2, "quote": "The seven wardens all gathered at the gate"},
-                    {"claim": 3, "quote": "a dragon burned every shelf of the library"},
-                ],
-                new=[
-                    {
-                        "statement": "The elders dispute how the city fell.",
-                        "quote": "Yet some of us say the frost had taken the city",
-                    },
-                    {"statement": "Invented.", "quote": "words that are nowhere in this text"},
-                ],
+                items=[
+                    {"number": int(n), "statement": p["statement"]}
+                    for n, p in data["pairs"].items()
+                ]
             )
-        items = []
-        for number, pair in data.items():
-            against = "frost" in pair["quote"] and "nail" in pair["claim"]
-            items.append(
+        if schema.__name__ == "Account":
+            return schema(
+                sections=[
+                    {
+                        "heading": "What led to it",
+                        "sentences": [
+                            {"text": "A nail fell on the city.", "notes": [1]},
+                            {"text": "Fear of death led the king down.", "notes": [2]},
+                            {"text": "A dragon did it.", "notes": [1]},
+                            {"text": "Nothing backs this.", "notes": [99]},
+                        ],
+                    }
+                ],
+                open=["Who cast the nail?"],
+            )
+        verdicts = {"A nail": "stated", "Fear": "follows", "A dragon": "no", "Nothing": "stated"}
+        return schema(
+            items=[
                 {
-                    "number": int(number),
-                    "states": [] if against else [1],
-                    "contradicts": [1] if against else [],
+                    "number": int(n),
+                    "support": next(v for k, v in verdicts.items() if s["sentence"].startswith(k)),
                 }
-            )
-        return schema(items=items)
+                for n, s in data.items()
+            ]
+        )
 
     return infer
 
 
-async def test_the_agent_labels_claims_from_quotes_it_can_find():
+async def test_the_agent_follows_what_it_reads_and_writes_only_what_its_notes_support():
     asked, saved = [], []
-    agent = Researcher(Shelf(), model(asked), lambda n: saved.append(n.model_copy()), print)
-    notes = await agent.run("What happened to the city?")
+    fake = model(asked)
+    limits = Limits(rounds=3, per_search=1)
+    agent = Researcher(Library(TEXTS), fake, fake, saved.append, print, limits)
+    notes = await agent.run("Why did the city fall?")
 
-    labels = {c.text: c.label for c in notes.claims}
-    # The challenge visit found a line against, so a stated claim is no longer confirmed.
-    assert labels["A nail destroyed the city."] == "partly"
-    # Only one of two parts has a text.
-    assert labels["The wardens gathered and fought."] == "partly"
-    # An invented quote counts for nothing.
-    assert labels["A dragon burned the library."] == "unchecked"
-    assert labels["The elders dispute how the city fell."] == "confirmed"
-    assert "Invented." not in labels
-    assert [r.title for r in notes.read] == ["The Fallen City"]
-    assert notes.unreadable == ["https://texts.test/2"]
-    assert notes.claims[0].evidence[0].speaker == "Narrator"
-    assert notes.claims[0].evidence[-1].visit == "challenge"
+    # The second text shares no word with the question; a name read in the first led there.
+    assert [n.title for n in notes.notes] == ["The Fallen City", "A Scribe's Page"]
+    assert [s.query for s in notes.searches][:2] == ["city fell nail", "king feared death"]
     assert notes.stopped and saved
+    sentences = notes.account.sections[0].sentences
+    assert [(s.text, s.kind) for s in sentences] == [
+        ("A nail fell on the city.", "stated"),
+        ("Fear of death led the king down.", "inferred"),
+    ]
+    assert notes.dropped == 2
     page = render(notes)
-    assert "No text for: The wardens fought." in page
-    assert "Unchecked (from memory, not fact)" in page
+    assert "*(inferred)*" in page and "Who cast the nail?" in page
+    assert "https://texts.test/books/2" in page and "Invented" not in page
+    assert sum(name == "Plan" for name, _ in asked) >= 3  # includes the challenge
 
 
-async def test_the_deciding_model_recalls_and_chooses_and_the_other_reads():
-    reading, deciding = [], []
-    agent = Researcher(Shelf(), model(reading), lambda n: None, print, decide=model(deciding))
-    notes = await agent.run("What happened?")
-    assert [name for name, _ in deciding][0] == "Recall"
-    assert {name for name, _ in deciding} == {"Recall", "Choice"}
-    assert all("unread_titles" in d for name, d in deciding if name == "Choice")
-    assert not any(name == "Recall" or "unread_titles" in d for name, d in reading)
-    # A claim the splitter skips keeps its own words as its one fact.
-    assert notes.claims[2].parts == ["A dragon burned the library."]
-    # What the texts raised is split too.
-    assert sum(name == "Split" for name, _ in reading) == 2
+def test_search_ranks_the_matching_words_and_skips_what_was_read():
+    library = Library(TEXTS)
+    first = library.search("the nail from the sky", 5, set())
+    assert [p.title for p in first] == ["The Fallen City"]
+    assert library.search("the nail from the sky", 5, {first[0].id}) == []
+    assert library.search("zeppelin", 5, set()) == []
+    long = text(4, "Long", "\n".join(["word " * 100] * 10) + "\n" + "x " * 2000)
+    assert all(len(p.text) <= 1_400 for p in passages(*long))
 
 
-async def test_every_part_of_a_text_is_asked_about_every_claim():
-    asked = []
-    await Researcher(Shelf(), model(asked), lambda n: None, print).run("What happened?")
-    extracts = [d for name, d in asked if name == "Extract" and "claims" in d]
-    assert extracts and set(extracts[0]["claims"]) == {"1", "2", "3"}
-
-
-def test_confirmed_needs_every_part_and_no_dispute():
-    claim = Claim(number=1, text="A and B", parts=["A", "B"])
-    quote = {"quote": "q", "title": "t", "url": "u", "read_on": "d"}
-    assert claim.label == "unchecked"
-    claim.evidence.append(Evidence(**quote, states=[1]))
-    assert claim.label == "partly"
-    claim.evidence.append(Evidence(**quote, states=[2]))
-    assert claim.label == "confirmed"
-    claim.evidence.append(Evidence(**quote, contradicts=[2]))
-    assert claim.label == "partly"
-    claim.evidence = [Evidence(**quote, contradicts=[1])]
-    assert claim.label == "contradicted"
-    assert render(Notes(question="q", claims=[claim])).count("## Contradicted") == 1
-
-
-def test_a_quote_must_be_whole_words_from_the_page():
-    page = plain("The sky cast down a great nail upon it.")
-    assert locate("sky cast down a great NAIL", page) >= 0
-    assert locate("ky cast down a great nai", page) == -1
-    assert locate("a great nail", page) == -1
-    assert len(parts_of("x" * 40_000)) == 3 and parts_of("short") == ["short"]
+def test_a_quote_must_be_whole_words_from_the_passage():
+    assert holds("sky cast down a great NAIL", CITY)
+    assert not holds("ky cast down a great nai", CITY)
+    assert not holds("a great nail", CITY)
 
 
 def site(**changes):
@@ -190,7 +132,7 @@ def site(**changes):
     )
 
 
-async def test_only_approved_sites_are_read(tmp_path):
+async def test_only_approved_sites_are_read_and_the_library_never_fetches(tmp_path):
     with pytest.raises(SourceRejected):
         LoreSites([site(address="https://some.fandom.com")], tmp_path)
     with pytest.raises(SourceRejected):
@@ -198,3 +140,11 @@ async def test_only_approved_sites_are_read(tmp_path):
     sites = LoreSites([site()], tmp_path)
     with pytest.raises(SourceRejected):
         await sites.read(Entry("book", "Elsewhere", "https://other.test/books/1"))
+    entry, page = TEXTS[0]
+    (tmp_path / "index-texts.test.json").write_text(
+        json.dumps([entry.__dict__, TEXTS[1][0].__dict__]), "utf-8"
+    )
+    assert sites.library() == []
+    sites.saved_at(entry.url).parent.mkdir(parents=True)
+    sites.saved_at(entry.url).write_text(json.dumps(page.__dict__), "utf-8")
+    assert sites.library() == [(entry, page)]
