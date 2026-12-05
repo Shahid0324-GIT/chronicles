@@ -215,6 +215,21 @@ passages, 25 notes, 50 model calls. **Not good enough.**
 - Passages with the Seven summoned and Khaenri'ah having no god were read and no note was kept:
   the small model under-reads ten passages at a time.
 
+### Search agent on the full library (2026-12-05)
+
+Four passages per reading call (was ten), every search hit read, all 7,418 texts. 56 searches,
+275 passages, 57 notes, 83 model calls; it stopped itself, judging the question answered.
+
+- Much better account: the king's obsession with the Abyss, the Five Sinners, Gold, the curses,
+  and events in Natlan, Sumeru and Nod-Krai, each with quoted lines.
+- **Still fails.** It never says who destroyed Khaenri'ah (the gods), nor that the Seven were
+  summoned, that it had no god, or the nail. Makoto's death and Rukkhadevata's sacrifice appear
+  only as going there and disappearing.
+- All but the nail were in passages it read and kept no note from: **the reading model skips
+  lines.** Searching is no longer the main limit. The nail's text shares no word with a search.
+- Some sentences are wrong or muddled (a disagreement that is not one, a time order no quote
+  gives), and only one sentence was dropped: the final check is lenient.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.

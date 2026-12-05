@@ -22,13 +22,15 @@ SKIPPED = frozenset(
 )
 CODE = re.compile(r"^(UI_|FIGHT_|[A-Z0-9_]{6,}$)")
 TAG = re.compile(r"<[^>]{1,60}>")
+# Reading aids and link marks set inside the words.
+MARK = re.compile(r"\{(?:RUBY|LINK)#[^{}]*\}|\{/LINK\}")
 # Placeholders a page fills in: the player's name and wording that differs by gender.
 NAME = re.compile(r"\{NICKNAME\}")
 CHOICE = re.compile(r"\{[MF]#([^{}]*)\}\{[MF]#([^{}]*)\}")
 
 
 def clean(text: str) -> str:
-    text = NAME.sub("Traveler", TAG.sub("", text.replace("\\n", "\n")))
+    text = NAME.sub("Traveler", MARK.sub("", TAG.sub("", text.replace("\\n", "\n"))))
     return CHOICE.sub(r"\1/\2", text).strip().removeprefix("#")
 
 

@@ -26,6 +26,8 @@ LORE_RULES = (
 )
 QUOTE_WORDS = 5
 BATCH = 10
+# Given ten passages at once, the reading model passed over lines that answered the question.
+READ_BATCH = 4
 Say = Callable[[str], None]
 
 
@@ -242,8 +244,8 @@ class Researcher:
             found += hits
         notes.read += [p.id for p in found]
         candidates: list[tuple[Finding, Passage]] = []
-        for start in range(0, len(found), BATCH):
-            batch = {p.id: p for p in found[start : start + BATCH]}
+        for start in range(0, len(found), READ_BATCH):
+            batch = {p.id: p for p in found[start : start + READ_BATCH]}
             reading = await self.ask(self.read, self.reading_prompt(notes, batch), Reading)
             notes.names += [n for n in reading.names if n not in notes.names]
             for finding in reading.findings:

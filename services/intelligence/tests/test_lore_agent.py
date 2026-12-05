@@ -136,6 +136,7 @@ async def test_the_feed_gives_the_words_and_stops_when_refused():
         "talk": [{"role": "Elder", "text": [{"text": "<color=red>Hear</color> me.", "next": "x"}]}],
     }
     assert list(lines(reply)) == ["A Tale", "7", "Elder: Hear me."]
+    assert list(lines("Dah{RUBY#[S]x}ri {LINK#N1}keep{/LINK}")) == ["Dahri keep"]
 
     def answer(request):
         if request.url.path == "/api/book/5":
