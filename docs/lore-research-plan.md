@@ -230,6 +230,24 @@ Four passages per reading call (was ten), every search hit read, all 7,418 texts
 - Some sentences are wrong or muddled (a disagreement that is not one, a time order no quote
   gives), and only one sentence was dropped: the final check is lenient.
 
+#### Why lines were skipped (2026-12-05)
+
+Both models got five passages the run had read without a note, with three others each.
+
+| Reader | Key line kept (of 5), after the fix below |
+|---|---|
+| gemini-3.5-flash-lite, no notes shown | 2 |
+| gemini-3.5-flash-lite, with the run's notes | 1 |
+| gemini-3.5-flash, with the run's notes | 3 |
+
+- **Part of the fault was ours.** Saved dialogue starts every line with the speaker's name, and a
+  quote running over two lines of one speaker failed the word check and was silently dropped. The
+  line saying the Seven were summoned was lost this way. Fixed: of 191 saved quotes, 182 are now
+  accepted (169 before).
+- The stronger model is only somewhat better as a reader. Neither noted that Khaenri'ah had no
+  god, or Rukkhadevata's sacrifice.
+- Five passages, one run each: a small test. The full run has not been repeated with the fix.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.

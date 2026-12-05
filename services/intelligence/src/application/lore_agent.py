@@ -154,10 +154,33 @@ def plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
+# A dialogue line starts with who says it, such as "Elder: ".
+SPEAKER = re.compile(r"^([^:\n]{1,40}): ")
+
+
+def joined(text: str) -> str:
+    """The text with a speaker's name left out where the same one is still speaking."""
+    lines: list[str] = []
+    last = ""
+    for line in text.split("\n"):
+        found = SPEAKER.match(line)
+        name = found.group(1) if found else ""
+        lines.append(line[found.end() :] if found and name == last else line)
+        last = name
+    return "\n".join(lines)
+
+
 def holds(quote: str, text: str) -> bool:
-    """Whether the quoted words are in the text, as whole words in that order."""
+    """Whether the quoted words are in the text, as whole words in that order.
+
+    A quote may run over several lines of one speaker, but not from one speaker to another.
+    """
     words = plain(quote)
-    return len(words.split()) >= QUOTE_WORDS and f" {words} " in f" {plain(text)} "
+    if len(words.split()) < QUOTE_WORDS:
+        return False
+    if f" {words} " in f" {plain(text)} ":
+        return True
+    return f" {plain(joined(quote))} " in f" {plain(joined(text))} "
 
 
 class Researcher:

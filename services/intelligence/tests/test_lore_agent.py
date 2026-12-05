@@ -120,6 +120,17 @@ def test_a_quote_must_be_whole_words_from_the_passage():
     assert holds("sky cast down a great NAIL", CITY)
     assert not holds("ky cast down a great nai", CITY)
     assert not holds("a great nail", CITY)
+    talk = "\n".join(
+        [
+            "Sage: All seven were called there, except me.",
+            "Sage: I had the tree to guard.",
+            "Boy: Why you?",
+        ]
+    )
+    assert holds("except me. I had the tree to guard.", talk)
+    assert holds("Sage: All seven were called there, except me. Sage: I had the tree", talk)
+    # Two speakers are never run together into one quote.
+    assert not holds("I had the tree to guard. Why you?", talk)
 
 
 def test_a_bot_check_is_what_a_reader_would_see_or_its_machinery():
