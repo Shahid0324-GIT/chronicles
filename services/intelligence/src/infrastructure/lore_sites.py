@@ -25,6 +25,7 @@ from src.application.lore_agent import Entry
 from src.application.lore_agent import Page as TextPage
 from src.application.research import SourceRejected
 from src.application.site_suggest import refusal
+from src.infrastructure.lore_feed import Feed, FeedRule
 from src.infrastructure.web_search import RobotsPermission
 
 PAUSE = 2.5
@@ -70,6 +71,8 @@ class LoreSite(BaseModel):
     cloud: str = ""
     unreleased: Setting | None = None
     sections: list[Sections] = Field(default_factory=list)
+    # Where a page's text comes from as data; entries with no rule are read as pages.
+    feed: list[FeedRule] = Field(default_factory=list)
 
 
 def bot_check(shown: str, markup: str) -> bool:
@@ -78,17 +81,23 @@ def bot_check(shown: str, markup: str) -> bool:
 
 
 class LoreSites:
-    def __init__(self, sites: list[LoreSite], folder: Path, pause: float = PAUSE) -> None:
+    def __init__(
+        self, sites: list[LoreSite], folder: Path, pause: float = PAUSE, feed: Feed | None = None
+    ) -> None:
         for site in sites:
             if urlsplit(site.address).scheme != "https" or refusal(site.address):
                 raise SourceRejected("source_refuses_automated_reading")
         self.sites, self.folder, self.pause = sites, folder, pause
         self.robots = RobotsPermission()
+        self.feed = feed or Feed()
+        # Crawl rules already read, one answer per feed address pattern.
+        self.allowed: set[str] = set()
         self._runtime: Playwright | None = None
         self._browser: Browser | None = None
         self._page: Page | None = None
 
     async def close(self) -> None:
+        await self.feed.close()
         if self._browser:
             await self._browser.close()
         if self._runtime:
@@ -124,15 +133,28 @@ class LoreSites:
         if saved.is_file():
             return TextPage(**json.loads(saved.read_text("utf-8")))
         site = self.site(entry.url)
-        texts = [await self._text(await self._open(site, entry.url))]
-        for sections in site.sections:
-            if sections.match in entry.url:
-                texts += await self._sections(site, entry.url, sections, texts[0])
-        whole = "\n".join(dict.fromkeys(line for text in texts for line in text.split("\n")))
+        rule = next((r for r in site.feed if r.match in entry.url), None)
+        if rule:
+            whole = await self._fed(site, entry, rule)
+        else:
+            texts = [await self._text(await self._open(site, entry.url))]
+            for sections in site.sections:
+                if sections.match in entry.url:
+                    texts += await self._sections(site, entry.url, sections, texts[0])
+            whole = "\n".join(dict.fromkeys(line for text in texts for line in text.split("\n")))
         page = TextPage(entry.url, whole, date.today().isoformat())
         saved.parent.mkdir(parents=True, exist_ok=True)
         saved.write_text(json.dumps(asdict(page), ensure_ascii=False), "utf-8")
         return page
+
+    async def _fed(self, site: LoreSite, entry: Entry, rule: FeedRule) -> str:
+        number = entry.url.split(rule.match, 1)[1].split("/")[0]
+        if rule.match not in self.allowed:
+            first = site.address + rule.requests[0].replace("{id}", number)
+            if reason := await self.robots.refused(first):
+                raise SourceRejected(reason)
+            self.allowed.add(rule.match)
+        return f"{entry.title}\n{await self.feed.text(site.address, rule, number)}"
 
     def saved_at(self, url: str) -> Path:
         return self.folder / "pages" / (hashlib.sha256(url.encode()).hexdigest() + ".json")

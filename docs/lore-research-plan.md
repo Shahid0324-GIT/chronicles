@@ -185,6 +185,20 @@ reads and judges.
 
 **Still failed.** About 140 calls a question allows about three a day.
 
+### The library and the data feed (2026-12-05)
+
+Approved: save all of the site's released texts on this PC and search them. The sections below
+that describe choosing texts by title are history.
+
+- `python -m src.lore_research <world>` saves the library; adding a question researches it.
+- 7,419 texts are listed. Opening each page took about 8 seconds, so the pages' own data feed is
+  used instead: the site's robots file allows everything and no terms were seen.
+- Only texts the web lists show with "Unreleased Content" off are asked for. The feed's lists hold
+  a few more (3 quests, 26 weapons), which are never requested.
+- On four texts compared, the feed matched the pages and added text the pages kept hidden, such as
+  the second volume of a book.
+- One request a second. A refusal, or a reply that is not data, ends the saving.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.

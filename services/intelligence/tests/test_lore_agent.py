@@ -1,10 +1,12 @@
 import json
 
+import httpx
 import pytest
 
 from src.application.lore_agent import Entry, Limits, Page, Researcher, holds, render
 from src.application.lore_search import Library, passages
 from src.application.research import SourceRejected
+from src.infrastructure.lore_feed import Feed, FeedRule, lines
 from src.infrastructure.lore_sites import LoreSite, LoreSites, bot_check
 
 CITY = (
@@ -124,6 +126,35 @@ def test_a_bot_check_is_what_a_reader_would_see_or_its_machinery():
     assert bot_check("Please verify you are human", "<html></html>")
     assert bot_check("", '<script src="/cdn-cgi/challenge-platform/h/g/x.js">')
     assert not bot_check("Home Search", "<script>const captchaKey = 1</script>")
+
+
+async def test_the_feed_gives_the_words_and_stops_when_refused():
+    reply = {
+        "name": "A Tale",
+        "icon": "UI_Icon_1",
+        "volume": [{"storyId": "7"}],
+        "talk": [{"role": "Elder", "text": [{"text": "<color=red>Hear</color> me.", "next": "x"}]}],
+    }
+    assert list(lines(reply)) == ["A Tale", "7", "Elder: Hear me."]
+
+    def answer(request):
+        if request.url.path == "/api/book/5":
+            return httpx.Response(200, json={"data": {"volume": [{"storyId": "7"}]}})
+        if request.url.path == "/api/readable/Book7":
+            return httpx.Response(200, json={"data": "The sea rose.\nThe city sank."})
+        return httpx.Response(403 if "locked" in request.url.path else 404, json={})
+
+    rule = FeedRule(
+        match="/books/",
+        requests=["/api/book/{id}", "/api/missing/{id}"],
+        follow=[{"field": "storyId", "request": "/api/readable/Book{value}"}],
+    )
+    feed = Feed(pause=0, transport=httpx.MockTransport(answer))
+    text = await feed.text("https://texts.test", rule, "5")
+    assert text.endswith("The sea rose.\nThe city sank.")
+    locked = rule.model_copy(update={"requests": ["/api/locked/{id}"]})
+    with pytest.raises(SystemExit):
+        await feed.text("https://texts.test", locked, "5")
 
 
 def site(**changes):
