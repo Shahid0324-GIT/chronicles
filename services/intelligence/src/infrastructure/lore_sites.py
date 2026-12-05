@@ -32,6 +32,9 @@ MAX_SECTIONS = 40
 MAX_SCROLLS = 600
 # Reading stops after this many pages in a row could not be read.
 MAX_FAILURES = 15
+LOAD_MS = 25_000
+# A section number past the last shows nothing, so it is not waited on for long.
+SECTION_MS = 8_000
 CHALLENGES = ("verify you are human", "checking your browser", "captcha")
 
 
@@ -134,7 +137,7 @@ class LoreSites:
         for value in sections.values or [str(n) for n in range(1, MAX_SECTIONS)]:
             try:
                 address = f"{url}?{sections.parameter}={value}"
-                text = await self._text(await self._open(site, address))
+                text = await self._text(await self._open(site, address, SECTION_MS))
             except SourceRejected as error:
                 if str(error) != "source_has_no_usable_text":
                     raise
@@ -182,7 +185,7 @@ class LoreSites:
                     found.append((Entry(**item), page))
         return found
 
-    async def _open(self, site: LoreSite, url: str) -> Page:
+    async def _open(self, site: LoreSite, url: str, wait: int = LOAD_MS) -> Page:
         self.site(url)
         if reason := await self.robots.refused(url):
             raise SourceRejected(reason)
@@ -199,7 +202,7 @@ class LoreSites:
                 raise SystemExit(f"{url} refused ({reply.status}); stopping")
             await self._page.wait_for_function(
                 "() => (document.querySelector('main')?.innerText.length || 0) > 80",
-                timeout=25_000,
+                timeout=wait,
             )
         except PlaywrightError:
             shown = (await self._page.content()).casefold()

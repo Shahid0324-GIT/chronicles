@@ -115,7 +115,8 @@ class Finding(BaseModel):
     passage: str = Field(max_length=60)
     statement: str = Field(max_length=500)
     quote: str = Field(max_length=700)
-    speaker: str = Field(default="", max_length=80)
+    # Models send null when no one is speaking.
+    speaker: str | None = Field(default="", max_length=80)
     against: list[int] = Field(default_factory=list, max_length=8)
 
 
@@ -320,14 +321,14 @@ class Researcher:
             known = {n.number for n in notes.notes}
             for number, (finding, passage) in enumerate(batch, 1):
                 if statement := trimmed.get(number):
-                    speaker = plain(finding.speaker)
+                    speaker = plain(finding.speaker or "")
                     shown = bool(speaker) and speaker in plain(passage.text)
                     notes.notes.append(
                         Note(
                             number=len(notes.notes) + 1,
                             statement=statement,
                             quote=finding.quote,
-                            speaker=finding.speaker if shown else "",
+                            speaker=(finding.speaker or "") if shown else "",
                             title=passage.title,
                             url=passage.url,
                             read_on=passage.read_on,
