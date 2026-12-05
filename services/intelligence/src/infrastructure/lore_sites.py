@@ -35,7 +35,10 @@ MAX_FAILURES = 15
 LOAD_MS = 25_000
 # A section number past the last shows nothing, so it is not waited on for long.
 SECTION_MS = 8_000
-CHALLENGES = ("verify you are human", "checking your browser", "captcha")
+# What a bot check shows a reader, and what its page is built from. A script elsewhere on an
+# ordinary page that merely mentions a captcha is neither.
+CHALLENGE_WORDS = ("verify you are human", "checking your browser", "just a moment", "captcha")
+CHALLENGE_MARKS = ("cf-chl-", "challenge-platform/h/", 'class="g-recaptcha', 'class="h-captcha')
 
 
 class Setting(BaseModel):
@@ -67,6 +70,11 @@ class LoreSite(BaseModel):
     cloud: str = ""
     unreleased: Setting | None = None
     sections: list[Sections] = Field(default_factory=list)
+
+
+def bot_check(shown: str, markup: str) -> bool:
+    shown, markup = shown.casefold(), markup.casefold()
+    return any(w in shown for w in CHALLENGE_WORDS) or any(m in markup for m in CHALLENGE_MARKS)
 
 
 class LoreSites:
@@ -155,7 +163,12 @@ class LoreSites:
     async def gather(self, say: Callable[[str], None]) -> None:
         """Save every listed text, in the order the lists are given. Safe to run again."""
         entries = await self.titles()
-        waiting = [e for e in entries if not self.saved_at(e.url).is_file()]
+        # Entries the site has no name for hold no text, and may not be released.
+        waiting = [
+            e
+            for e in entries
+            if not e.url.endswith("/unknown") and not self.saved_at(e.url).is_file()
+        ]
         say(f"{len(entries)} texts listed, {len(waiting)} still to save")
         failed = 0
         for number, entry in enumerate(waiting, 1):
@@ -205,8 +218,9 @@ class LoreSites:
                 timeout=wait,
             )
         except PlaywrightError:
-            shown = (await self._page.content()).casefold()
-            if any(mark in shown for mark in CHALLENGES):
+            shown = await self._page.inner_text("body")
+            # A short page is the only kind that can be a check standing in the way.
+            if len(shown) < 2_000 and bot_check(shown, await self._page.content()):
                 raise SystemExit(f"{url} shows a bot check; stopping") from None
             raise SourceRejected("source_has_no_usable_text") from None
         await asyncio.sleep(self.pause)

@@ -5,7 +5,7 @@ import pytest
 from src.application.lore_agent import Entry, Limits, Page, Researcher, holds, render
 from src.application.lore_search import Library, passages
 from src.application.research import SourceRejected
-from src.infrastructure.lore_sites import LoreSite, LoreSites
+from src.infrastructure.lore_sites import LoreSite, LoreSites, bot_check
 
 CITY = (
     "Narrator: The old city fell when the sky cast down a great nail upon it.\n"
@@ -118,6 +118,12 @@ def test_a_quote_must_be_whole_words_from_the_passage():
     assert holds("sky cast down a great NAIL", CITY)
     assert not holds("ky cast down a great nai", CITY)
     assert not holds("a great nail", CITY)
+
+
+def test_a_bot_check_is_what_a_reader_would_see_or_its_machinery():
+    assert bot_check("Please verify you are human", "<html></html>")
+    assert bot_check("", '<script src="/cdn-cgi/challenge-platform/h/g/x.js">')
+    assert not bot_check("Home Search", "<script>const captchaKey = 1</script>")
 
 
 def site(**changes):
