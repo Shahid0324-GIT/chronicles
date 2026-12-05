@@ -56,7 +56,6 @@ class Limits:
     rounds: int = 9
     searches: int = 8
     per_search: int = 5
-    per_round: int = 30
     challenges: int = 1
 
 
@@ -241,7 +240,6 @@ class Researcher:
             notes.searches.append(Search(query=query, found=len(hits)))
             read |= {p.id for p in hits}
             found += hits
-        found = found[: self.limits.per_round]
         notes.read += [p.id for p in found]
         candidates: list[tuple[Finding, Passage]] = []
         for start in range(0, len(found), BATCH):

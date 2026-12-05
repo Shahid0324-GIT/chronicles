@@ -199,6 +199,22 @@ that describe choosing texts by title are history.
   the second volume of a book.
 - One request at a time with half a second between them (one second until 2026-12-05). A refusal, or a reply that is not data, ends the saving.
 
+### First run of the search agent (2026-12-05)
+
+992 texts saved (quests so far archon only, books, artifacts, weapons), 80 searches, 300
+passages, 25 notes, 50 model calls. **Not good enough.**
+
+- Hand-check results reached: 2 of 7 clearly (the date, the curses). Missed: no god, the Seven
+  summoned, Makoto, Rukkhadevata's sacrifice and the nail. The title-picking agent reached 4.
+- Never found: the king's research into the Abyss, which is the cause.
+- New and useful: the Five Sinners' temptation, Ronova's curse, the Third Descender guess, and
+  lines from Natlan, Nod-Krai and Snezhnaya.
+- The account is a list of findings more than a story, with some beside the point.
+- A bug dropped the last ten passages of every round and never returned to them, so the Makoto
+  passage, ranked first for its search, was not read. Fixed afterwards; not rerun.
+- Passages with the Seven summoned and Khaenri'ah having no god were read and no note was kept:
+  the small model under-reads ten passages at a time.
+
 ## How a run works
 
 1. **Recall.** The model lists what it believes, claim by claim, and the question's open parts.
