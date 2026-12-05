@@ -197,7 +197,7 @@ that describe choosing texts by title are history.
   a few more (3 quests, 26 weapons), which are never requested.
 - On four texts compared, the feed matched the pages and added text the pages kept hidden, such as
   the second volume of a book.
-- One request a second. A refusal, or a reply that is not data, ends the saving.
+- One request at a time with half a second between them (one second until 2026-12-05). A refusal, or a reply that is not data, ends the saving.
 
 ## How a run works
 

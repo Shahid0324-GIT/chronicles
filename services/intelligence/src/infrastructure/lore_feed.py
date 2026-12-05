@@ -81,7 +81,7 @@ def values(reply: Any, field: str) -> Iterator[str]:
 
 class Feed:
     def __init__(
-        self, pause: float = 1.0, transport: httpx.AsyncBaseTransport | None = None
+        self, pause: float = 0.5, transport: httpx.AsyncBaseTransport | None = None
     ) -> None:
         self.pause = pause
         self.client = httpx.AsyncClient(
